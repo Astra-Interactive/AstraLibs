@@ -26,7 +26,7 @@ public inline fun <reified T : Event> flowEvent(
     eventPriority: EventPriority = EventPriority.NORMAL,
     ignoreCancelled: Boolean = false,
     includeSubclasses: Boolean = false
-): Flow<Event> = flowEvent(
+): Flow<T> = flowEvent(
     plugin = plugin,
     clazz = T::class.java,
     eventPriority = eventPriority,
@@ -47,7 +47,7 @@ public fun <T : Event> flowEvent(
     eventPriority: EventPriority = EventPriority.NORMAL,
     ignoreCancelled: Boolean = false,
     includeSubclasses: Boolean = false
-): Flow<Event> {
+): Flow<T> {
     return flow {
         val eventQueue = EventQueue(currentCoroutineContext())
         val eventListener = EventListener.Default()
@@ -64,7 +64,7 @@ public fun <T : Event> flowEvent(
                 plugin,
                 ignoreCancelled
             )
-            while (true) emit(eventQueue.receive())
+            while (true) emit(clazz.cast(eventQueue.receive()))
         } finally {
             eventListener.onDisable()
         }
