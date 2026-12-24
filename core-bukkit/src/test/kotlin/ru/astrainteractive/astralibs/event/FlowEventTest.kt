@@ -487,7 +487,6 @@ class FlowEventTest {
     fun GIVEN_reified_flow_with_positional_priority_WHEN_event_fired_THEN_event_received() {
         val handled = mutableListOf<Int>()
         flowEvent<FixtureEvent>(plugin, EventPriority.MONITOR)
-            .filterIsInstance<FixtureEvent>()
             .onEach { event -> handled += event.number }
             .launchIn(scope)
         server.pluginManager.callEvent(FixtureEvent(0))
@@ -498,7 +497,6 @@ class FlowEventTest {
     fun GIVEN_class_flow_with_positional_priority_WHEN_event_fired_THEN_event_received() {
         val handled = mutableListOf<Int>()
         flowEvent(plugin, FixtureEvent::class.java, EventPriority.MONITOR)
-            .filterIsInstance<FixtureEvent>()
             .onEach { event -> handled += event.number }
             .launchIn(scope)
         server.pluginManager.callEvent(FixtureEvent(0))
