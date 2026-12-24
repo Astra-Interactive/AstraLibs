@@ -12,9 +12,11 @@ public fun Player.asTeleportable(): Teleportable = Teleportable { location ->
     teleport(
         Location(
             world,
-            player.location.x,
-            player.location.y,
-            player.location.z,
+            location.x,
+            location.y,
+            location.z,
+            player.location.yaw,
+            player.location.pitch,
         )
     )
 }
