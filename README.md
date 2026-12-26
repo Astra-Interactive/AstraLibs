@@ -72,7 +72,7 @@ implementation("ru.astrainteractive.astralibs:core-neoforge-1.21.11:<version>")
 
 - Take one artifact per server version. The packages are the same in all of them, so `core-mc-26.2` next to `core-minecraft` or `core-mc-1.21.4` puts two copies of one class on the classpath.
 - `core-neoforge-<minecraft>`, `core-forge-<minecraft>` and `core-fabric-<minecraft>` bring `core-mc-<minecraft>` with them.
-- All artifacts are compiled for Java 25: the server and the build of the mod need it, also on Minecraft versions that run on Java 21.
+- An artifact is compiled for the Java its Minecraft version requires: 21 up to 1.21.11, 25 from 26.1 on. `core`, `localization` and `command` are compiled for Java 21.
 - Forge has no build for 1.21.2, so there is no `core-forge-1.21.2`.
 - From Forge 1.21.6 on, `flowEvent` takes a `Byte` priority and cannot cancel an event: a listener that cancels is registered on the event's own bus.
 
@@ -90,7 +90,7 @@ flowEvent(ServerLifecycleEvents.SERVER_STARTED) {
 }
 ```
 
-To add a version, add its row to `gradle/minecraft-versions.json` in release order. `main` holds the code of 1.21.1. Where a version needs other code, `<module>/src/<version>/kotlin` holds a file with the same path, which replaces the one in `main` from that version on, until a newer directory replaces it again. A function the old versions cannot have is `error("Not implemented")` in `main`.
+To add a version, add its row to `gradle/minecraft-versions.json` in release order; `java` is `java_version` of `version.json` in the server jar. The build needs a JDK of every version named there, now 21 and 25. `main` holds the code of 1.21.1. Where a version needs other code, `<module>/src/<version>/kotlin` holds a file with the same path, which replaces the one in `main` from that version on, until a newer directory replaces it again. A function the old versions cannot have is `error("Not implemented")` in `main`.
 
 The IDE works with 1.21.1. `-Pminecraft.version=26.2` switches the modules themselves to another version for the linter and the tests (`core-forge` does not compile on 1.21.2). It is neither for publishing, the version artifacts are published without it, nor for the IDE, which reports the replaced files as duplicates.
 

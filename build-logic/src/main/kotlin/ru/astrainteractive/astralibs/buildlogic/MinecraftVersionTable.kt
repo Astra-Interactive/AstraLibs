@@ -8,6 +8,7 @@ class MinecraftVersionTable(json: String) {
         .map { row ->
             MinecraftVersion(
                 id = row["minecraft"] as String,
+                java = row["java"] as String,
                 server = row["server"] as String,
                 mappings = row["mappings"] as String?,
                 fabric = row["fabric"] as String,

@@ -63,6 +63,9 @@ extensions.add(
 )
 
 pluginManager.withPlugin("java") {
+    extensions.configure<JavaPluginExtension> {
+        toolchain.languageVersion = JavaLanguageVersion.of(minecraftVersion.java)
+    }
     extensions.configure<SourceSetContainer> {
         named("main") { allSource.exclude(replacedSources) }
     }
