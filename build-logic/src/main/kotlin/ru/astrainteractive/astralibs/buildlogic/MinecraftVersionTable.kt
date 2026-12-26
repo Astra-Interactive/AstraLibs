@@ -20,9 +20,9 @@ class MinecraftVersionTable(json: String) {
         return versions.single { version -> version.id == id }
     }
 
-    fun findNewestNotAfter(id: String, candidates: List<String>): String? {
+    fun selectNotAfter(id: String, candidates: List<String>): List<String> {
         val ids = versions.map(MinecraftVersion::id)
         require(ids.containsAll(candidates)) { "${candidates - ids.toSet()} are not in the version table" }
-        return ids.take(ids.indexOf(id) + 1).lastOrNull(candidates::contains)
+        return ids.take(ids.indexOf(id) + 1).filter(candidates::contains)
     }
 }

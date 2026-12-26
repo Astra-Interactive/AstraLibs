@@ -10,7 +10,7 @@ plugins {
 kotlin {
     explicitApi()
     sourceSets.main {
-        kotlin.srcDirs(minecraft.sourceDirectories)
+        minecraft.addSources(kotlin)
     }
 }
 

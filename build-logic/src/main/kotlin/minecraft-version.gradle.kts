@@ -15,14 +15,14 @@ val table = providers.fileContents(layout.settingsDirectory.file("gradle/minecra
     .get()
 val minecraftVersion = table.getVersion(versionId)
 
-val seamDirectories = moduleDirectory.resolve("src")
-    .listFiles { file -> file.isDirectory && file.name != "main" && file.name != "test" }
+val sourceDirectory: File = moduleDirectory.resolve("src")
+val sourceVersions = sourceDirectory
+    .listFiles { file -> file.isDirectory && file.name.first().isDigit() }
     .orEmpty()
-    .mapNotNull { seam ->
-        val versions = seam.listFiles(File::isDirectory).orEmpty().map(File::getName)
-        table.findNewestNotAfter(versionId, versions)?.let(seam::resolve)
-    }
-    .map { directory -> directory.resolve("kotlin") }
+    .map(File::getName)
+val sourceDirectories = listOf("main")
+    .plus(table.selectNotAfter(versionId, sourceVersions))
+    .map { directory -> sourceDirectory.resolve("$directory/kotlin") }
 
 val server = configurations.detachedConfiguration(
     dependencies.create("com.mojang.minecraft:server:${minecraftVersion.server}@jar")
@@ -48,13 +48,13 @@ extensions.add(
         server = server.incoming
             .artifactView { attributes.attribute(ARTIFACT_TYPE_ATTRIBUTE, "minecraft") }
             .files,
-        sourceDirectories = listOf(moduleDirectory.resolve("src/main/kotlin")) + seamDirectories,
         corePath = nameSuffix?.let { suffix -> ":versions:core-mc-$suffix" } ?: ":core-minecraft",
         artifactId = when {
             nameSuffix != null -> "${name.removeSuffix(nameSuffix)}$versionId"
             versionId == homeVersion -> name
             else -> "$name-$versionId"
-        }
+        },
+        sourceDirectories = sourceDirectories
     )
 )
 
