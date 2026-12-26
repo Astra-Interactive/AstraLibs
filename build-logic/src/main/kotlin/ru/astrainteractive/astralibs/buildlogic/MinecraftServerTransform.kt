@@ -31,7 +31,7 @@ abstract class MinecraftServerTransform : TransformAction<MinecraftServerTransfo
                 .filter { entry -> entry.name.endsWith(".jar") }
                 .partition { entry -> entry.name.startsWith("META-INF/versions/") }
             val game = games.single()
-            val libraryFiles = libraries.map { library -> zip.unpack(library, outputs.file(library.fileName)) }
+            libraries.forEach { library -> zip.unpack(library, outputs.file(library.fileName)) }
             val output = outputs.file("minecraft-${game.fileName}")
             val mappings = parameters.mappings.singleOrNull()
             if (mappings == null) {
@@ -39,7 +39,7 @@ abstract class MinecraftServerTransform : TransformAction<MinecraftServerTransfo
             } else {
                 val official = zip.unpack(game, File.createTempFile("minecraft", ".jar"))
                 try {
-                    rename(official, output, mappings, libraryFiles)
+                    rename(official, output, mappings)
                 } finally {
                     official.delete()
                 }
@@ -47,10 +47,10 @@ abstract class MinecraftServerTransform : TransformAction<MinecraftServerTransfo
         }
     }
 
-    private fun rename(official: File, output: File, mappings: File, libraries: List<File>) {
+    private fun rename(official: File, output: File, mappings: File) {
         val tree = MemoryMappingTree()
         mappings.reader().use { reader -> ProGuardFileReader.read(reader, "mojang", "official", tree) }
-        JarRenamer(TinyUtils.createMappingProvider(tree, "official", "mojang")).rename(official, output, libraries)
+        JarRenamer(TinyUtils.createMappingProvider(tree, "official", "mojang")).rename(official, output)
     }
 
     private val ZipEntry.fileName: String

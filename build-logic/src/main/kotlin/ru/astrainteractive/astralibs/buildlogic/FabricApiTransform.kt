@@ -28,7 +28,7 @@ abstract class FabricApiTransform : TransformAction<FabricApiTransform.Parameter
     override fun transform(outputs: TransformOutputs) {
         val input = fabricApi.get().asFile
         JarRenamer(TinyUtils.createMappingProvider(readNames(), "intermediary", "mojang"))
-            .rename(input, outputs.file(input.name), emptyList())
+            .rename(input, outputs.file(input.name))
     }
 
     private fun readNames(): MappingTree {
