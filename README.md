@@ -48,32 +48,47 @@ For documentation you can open specific module
 | `localization`   | Any      | Per-player translations, text markup parsing                            |
 | `core-bukkit`    | Paper    | BukkitDispatchers, FlowEvent, VaultEconomy, PlaceholderAPI              |
 | `core-minecraft` | Modded   | Players, teleport, text and commands over Mojang's own server classes   |
-| `core-neoforge`  | NeoForge | ForgeDispatchers, NeoForge event bindings, KPlayer adapter              |
+| `core-neoforge`  | NeoForge | NeoForge event bindings, command registration, server lifecycle         |
 | `core-forge`     | Forge    | Forge event bindings, command registration, server lifecycle            |
-| `core-fabric`    | Fabric   | FabricDispatchers, Fabric command registration                          |
+| `core-fabric`    | Fabric   | Fabric event bindings, command registration, server lifecycle           |
 | `command`        | Any      | Brigadier DSL core, typed argument converters, exception-driven parsing |
 | `command-bukkit` | Paper    | Paper command registration, Bukkit argument converters                  |
 | `menu-bukkit`    | Paper    | Inventory GUI framework with layouts and pagination                     |
 
 ### Modded servers
 
-`core-minecraft`, `core-neoforge` and `core-forge` are built for Minecraft 1.21.1. The same sources are also published for every version in [minecraft-versions.json](./gradle/minecraft-versions.json), from 1.21 to 26.2:
+`core-minecraft`, `core-neoforge`, `core-forge` and `core-fabric` are built for Minecraft 1.21.1. The same sources are also published for every version in [minecraft-versions.json](./gradle/minecraft-versions.json), from 1.21 to 26.2:
 
 | Artifact                  | Example                 |
 |---------------------------|-------------------------|
 | `core-mc-<minecraft>`       | `core-mc-26.2`          |
 | `core-neoforge-<minecraft>` | `core-neoforge-1.21.11` |
 | `core-forge-<minecraft>`    | `core-forge-1.21.4`     |
+| `core-fabric-<minecraft>`   | `core-fabric-1.21.8`    |
 
 ```kotlin
 implementation("ru.astrainteractive.astralibs:core-neoforge-1.21.11:<version>")
 ```
 
 - Take one artifact per server version. The packages are the same in all of them, so `core-mc-26.2` next to `core-minecraft` or `core-mc-1.21.4` puts two copies of one class on the classpath.
-- `core-neoforge-<minecraft>` and `core-forge-<minecraft>` bring `core-mc-<minecraft>` with them.
+- `core-neoforge-<minecraft>`, `core-forge-<minecraft>` and `core-fabric-<minecraft>` bring `core-mc-<minecraft>` with them.
 - All artifacts are compiled for Java 25: the server and the build of the mod need it, also on Minecraft versions that run on Java 21.
 - Forge has no build for 1.21.2, so there is no `core-forge-1.21.2`.
 - From Forge 1.21.6 on, `flowEvent` takes a `Byte` priority and cannot cancel an event: a listener that cancels is registered on the event's own bus.
+
+On Fabric:
+
+- Add Fabric API to the mod yourself, `core-fabric` does not bring it.
+- Create `FabricCommandRegistrarContext` in `onInitialize`: created after the server has started, it has missed the command events and registers nothing until the next `/reload`.
+- Up to Minecraft 1.21.11 a Fabric server runs on intermediary names, and the AstraLibs artifacts are published in Mojang's names. Compile the mod with `loom.officialMojangMappings()`, add AstraLibs with `implementation`, shade it into the mod and pass the shaded jar to `remapJar`. `include` packs AstraLibs without renaming, and such a mod fails on the server. From 26.1 on there is nothing to rename.
+- `flowEvent` takes the event and a listener that sends into the flow. Fabric cannot remove a listener, so it stays in the event after the flow is cancelled: collect the flow once and share it.
+- `flowEvent` only observes. A listener that decides the outcome of an event is registered on the event itself.
+
+```kotlin
+flowEvent(ServerLifecycleEvents.SERVER_STARTED) {
+    ServerLifecycleEvents.ServerStarted { server -> trySend(server) }
+}
+```
 
 To add a version, add its row to `gradle/minecraft-versions.json` in release order. `main` holds the code of 1.21.1. Where a version needs other code, `<module>/src/<version>/kotlin` holds a file with the same path, which replaces the one in `main` from that version on, until a newer directory replaces it again. A function the old versions cannot have is `error("Not implemented")` in `main`.
 

@@ -2,6 +2,7 @@ import org.gradle.api.artifacts.type.ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIB
 import ru.astrainteractive.astralibs.buildlogic.MinecraftExtension
 import ru.astrainteractive.astralibs.buildlogic.MinecraftServerTransform
 import ru.astrainteractive.astralibs.buildlogic.MinecraftVersionTable
+import ru.astrainteractive.astralibs.buildlogic.ReplacedSourceSpec
 
 val homeVersion = "1.21.1"
 val moduleDirectory: File = buildFile.parentFile
@@ -23,6 +24,7 @@ val sourceVersions = sourceDirectory
 val sourceDirectories = listOf("main")
     .plus(table.selectNotAfter(versionId, sourceVersions))
     .map { directory -> sourceDirectory.resolve("$directory/kotlin") }
+val replacedSources = ReplacedSourceSpec(sourceDirectories)
 
 val server = configurations.detachedConfiguration(
     dependencies.create("com.mojang.minecraft:server:${minecraftVersion.server}@jar")
@@ -48,15 +50,23 @@ extensions.add(
         server = server.incoming
             .artifactView { attributes.attribute(ARTIFACT_TYPE_ATTRIBUTE, "minecraft") }
             .files,
+        mappings = mappings,
         corePath = nameSuffix?.let { suffix -> ":versions:core-mc-$suffix" } ?: ":core-minecraft",
         artifactId = when {
             nameSuffix != null -> "${name.removeSuffix(nameSuffix)}$versionId"
             versionId == homeVersion -> name
             else -> "$name-$versionId"
         },
-        sourceDirectories = sourceDirectories
+        sourceDirectories = sourceDirectories,
+        replacedSources = replacedSources
     )
 )
+
+pluginManager.withPlugin("java") {
+    extensions.configure<SourceSetContainer> {
+        named("main") { allSource.exclude(replacedSources) }
+    }
+}
 
 if (nameSuffix == null) {
     pluginManager.apply("ru.astrainteractive.gradleplugin.dokka")

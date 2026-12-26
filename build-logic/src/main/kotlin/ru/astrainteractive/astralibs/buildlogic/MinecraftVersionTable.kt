@@ -10,6 +10,7 @@ class MinecraftVersionTable(json: String) {
                 id = row["minecraft"] as String,
                 server = row["server"] as String,
                 mappings = row["mappings"] as String?,
+                fabric = row["fabric"] as String,
                 neoforge = row["neoforge"] as String,
                 forge = row["forge"] as String?,
                 eventbus = row["eventbus"] as String?

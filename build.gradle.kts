@@ -15,6 +15,7 @@ dependencies {
     dokka(projects.commandBukkit)
     dokka(projects.core)
     dokka(projects.coreBukkit)
+    dokka(projects.coreFabric)
     dokka(projects.coreForge)
     dokka(projects.coreMinecraft)
     dokka(projects.coreNeoforge)

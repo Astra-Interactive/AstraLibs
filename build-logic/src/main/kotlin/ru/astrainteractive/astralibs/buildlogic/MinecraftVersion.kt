@@ -4,6 +4,7 @@ data class MinecraftVersion(
     val id: String,
     val server: String,
     val mappings: String?,
+    val fabric: String,
     val neoforge: String,
     val forge: String?,
     val eventbus: String?

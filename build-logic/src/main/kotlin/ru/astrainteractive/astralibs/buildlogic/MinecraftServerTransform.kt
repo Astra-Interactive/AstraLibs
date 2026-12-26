@@ -2,8 +2,6 @@ package ru.astrainteractive.astralibs.buildlogic
 
 import net.fabricmc.mappingio.format.proguard.ProGuardFileReader
 import net.fabricmc.mappingio.tree.MemoryMappingTree
-import net.fabricmc.tinyremapper.OutputConsumerPath
-import net.fabricmc.tinyremapper.TinyRemapper
 import net.fabricmc.tinyremapper.TinyUtils
 import org.gradle.api.artifacts.transform.CacheableTransform
 import org.gradle.api.artifacts.transform.InputArtifact
@@ -52,18 +50,7 @@ abstract class MinecraftServerTransform : TransformAction<MinecraftServerTransfo
     private fun rename(official: File, output: File, mappings: File, libraries: List<File>) {
         val tree = MemoryMappingTree()
         mappings.reader().use { reader -> ProGuardFileReader.read(reader, "mojang", "official", tree) }
-        val remapper = TinyRemapper.newRemapper()
-            .withMappings(TinyUtils.createMappingProvider(tree, "official", "mojang"))
-            .build()
-        try {
-            OutputConsumerPath.Builder(output.toPath()).build().use { consumer ->
-                remapper.readInputs(official.toPath())
-                remapper.readClassPath(*libraries.map(File::toPath).toTypedArray())
-                remapper.apply(consumer)
-            }
-        } finally {
-            remapper.finish()
-        }
+        JarRenamer(TinyUtils.createMappingProvider(tree, "official", "mojang")).rename(official, output, libraries)
     }
 
     private val ZipEntry.fileName: String

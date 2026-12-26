@@ -67,6 +67,7 @@ rootProject.name = "AstraLibs"
 
 include(":core")
 include(":core-bukkit")
+include(":core-fabric")
 include(":core-neoforge")
 include(":core-forge")
 include(":core-minecraft")
@@ -85,6 +86,7 @@ if (!isIdeSync) {
             val suffix = version["minecraft"].toString().replace('.', '-')
             val modules = mapOf(
                 "core-mc-$suffix" to "core-minecraft",
+                "core-fabric-$suffix" to "core-fabric",
                 "core-neoforge-$suffix" to "core-neoforge",
                 "core-forge-$suffix" to "core-forge"
             )
