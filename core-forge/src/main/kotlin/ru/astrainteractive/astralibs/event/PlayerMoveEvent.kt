@@ -36,15 +36,13 @@ public fun playerMoveFlowEvent(): Flow<PlayerMoveEvent> = flow {
         .onEach { event ->
             val player = event.player.tryCast<Player>() ?: return@onEach
             val kLocation = event.player.findKLocation() ?: return@onEach
-            val cachedLocation = cache.get(event.player.uuid) {
-                kLocation
-            }
             val moveEvent = PlayerMoveEvent(
                 instance = event,
-                oldKLocation = cachedLocation,
+                oldKLocation = cache.getIfPresent(player.uuid) ?: kLocation,
                 newKLocation = kLocation,
                 player = player
             )
             emit(moveEvent)
+            cache.put(player.uuid, player.findKLocation() ?: kLocation)
         }.collect()
 }

@@ -24,11 +24,12 @@ public fun playerMoveFlowEvent(): Flow<PlayerMoveEvent> = flow {
         players.forEach { player ->
             val location = player.findKLocation() ?: return@forEach
             val event = PlayerMoveEvent(
-                oldKLocation = locations.put(player.uuid, location) ?: location,
+                oldKLocation = locations[player.uuid] ?: location,
                 newKLocation = location,
                 player = player
             )
             emit(event)
+            locations[player.uuid] = player.findKLocation() ?: location
         }
     }
 }
