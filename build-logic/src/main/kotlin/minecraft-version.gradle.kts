@@ -72,6 +72,6 @@ pluginManager.withPlugin("java") {
 }
 
 if (nameSuffix == null) {
+    pluginManager.apply("ru.astrainteractive.gradleplugin.detekt")
     pluginManager.apply("ru.astrainteractive.gradleplugin.dokka")
-    pluginManager.apply("ru.astrainteractive.gradleplugin.linter")
 }

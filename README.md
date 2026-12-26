@@ -92,7 +92,7 @@ flowEvent(ServerLifecycleEvents.SERVER_STARTED) {
 
 To add a version, add its row to `gradle/minecraft-versions.json` in release order; `java` is `java_version` of `version.json` in the server jar. The build needs a JDK of every version named there, now 21 and 25. `main` holds the code of 1.21.1. Where a version needs other code, `<module>/src/<version>/kotlin` holds a file with the same path, which replaces the one in `main` from that version on, until a newer directory replaces it again. A function the old versions cannot have is `error("Not implemented")` in `main`.
 
-The IDE works with 1.21.1. `-Pminecraft.version=26.2` switches the modules themselves to another version for the linter and the tests (`core-forge` does not compile on 1.21.2). It is neither for publishing, the version artifacts are published without it, nor for the IDE, which reports the replaced files as duplicates.
+The IDE works with 1.21.1. `-Pminecraft.version=26.2` switches the modules themselves to another version for detekt and the tests (`core-forge` does not compile on 1.21.2). It is neither for publishing, the version artifacts are published without it, nor for the IDE, which reports the replaced files as duplicates.
 
 ---
 

@@ -1,5 +1,3 @@
-import ru.astrainteractive.gradleplugin.plugin.linter.extension.LinterExtension
-
 plugins {
     id("fabric-api")
     id("org.jetbrains.kotlin.jvm")
@@ -17,12 +15,6 @@ kotlin {
 
 mavenPublishing {
     coordinates(artifactId = minecraft.artifactId)
-}
-
-pluginManager.withPlugin("ru.astrainteractive.gradleplugin.linter") {
-    extensions.configure<LinterExtension> {
-        unitKind = "technology"
-    }
 }
 
 dependencies {
