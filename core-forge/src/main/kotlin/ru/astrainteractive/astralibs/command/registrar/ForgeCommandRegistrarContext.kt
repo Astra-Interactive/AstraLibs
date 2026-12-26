@@ -11,9 +11,9 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.stateIn
 import net.minecraft.commands.CommandSourceStack
 import net.minecraftforge.event.RegisterCommandsEvent
-import net.minecraftforge.eventbus.api.EventPriority
 import net.minecraftforge.server.ServerLifecycleHooks
 import ru.astrainteractive.astralibs.command.api.registrar.CommandRegistrarContext
+import ru.astrainteractive.astralibs.event.HIGHEST_PRIORITY
 import ru.astrainteractive.astralibs.event.flowEvent
 
 /**
@@ -29,7 +29,7 @@ import ru.astrainteractive.astralibs.event.flowEvent
 public class ForgeCommandRegistrarContext(
     mainScope: CoroutineScope
 ) : CommandRegistrarContext {
-    private val registerCommandsEvent = flowEvent<RegisterCommandsEvent>(EventPriority.HIGHEST)
+    private val registerCommandsEvent = flowEvent<RegisterCommandsEvent>(HIGHEST_PRIORITY)
         .filterNotNull()
         .stateIn(mainScope, SharingStarted.Eagerly, null)
 

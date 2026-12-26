@@ -47,11 +47,35 @@ For documentation you can open specific module
 | `core`           | Any      | Lifecycle, EconomyFacade, players, serialization utilities              |
 | `localization`   | Any      | Per-player translations, text markup parsing                            |
 | `core-bukkit`    | Paper    | BukkitDispatchers, FlowEvent, VaultEconomy, PlaceholderAPI              |
+| `core-minecraft` | Modded   | Players, teleport, text and commands over Mojang's own server classes   |
 | `core-neoforge`  | NeoForge | ForgeDispatchers, NeoForge event bindings, KPlayer adapter              |
+| `core-forge`     | Forge    | Forge event bindings, command registration, server lifecycle            |
 | `core-fabric`    | Fabric   | FabricDispatchers, Fabric command registration                          |
 | `command`        | Any      | Brigadier DSL core, typed argument converters, exception-driven parsing |
 | `command-bukkit` | Paper    | Paper command registration, Bukkit argument converters                  |
 | `menu-bukkit`    | Paper    | Inventory GUI framework with layouts and pagination                     |
+
+### Modded servers
+
+`core-minecraft`, `core-neoforge` and `core-forge` are built for Minecraft 1.21.1. The same sources are also published for every version in [minecraft-versions.json](./gradle/minecraft-versions.json), from 1.21 to 26.2:
+
+| Artifact                  | Example                 |
+|---------------------------|-------------------------|
+| `core-mc-<minecraft>`       | `core-mc-26.2`          |
+| `core-neoforge-<minecraft>` | `core-neoforge-1.21.11` |
+| `core-forge-<minecraft>`    | `core-forge-1.21.4`     |
+
+```kotlin
+implementation("ru.astrainteractive.astralibs:core-neoforge-1.21.11:<version>")
+```
+
+- Take one artifact per server version. The packages are the same in all of them, so `core-mc-26.2` next to `core-minecraft` or `core-mc-1.21.4` puts two copies of one class on the classpath.
+- `core-neoforge-<minecraft>` and `core-forge-<minecraft>` bring `core-mc-<minecraft>` with them.
+- All artifacts are compiled for Java 25: the server and the build of the mod need it, also on Minecraft versions that run on Java 21.
+- Forge has no build for 1.21.2, so there is no `core-forge-1.21.2`.
+- From Forge 1.21.6 on, `flowEvent` takes a `Byte` priority and cannot cancel an event: a listener that cancels is registered on the event's own bus.
+
+To add a version, add its row to `gradle/minecraft-versions.json` in release order. Code that differs between versions lives in `<module>/src/<name>/<first version>/kotlin`; each version is compiled with the newest directory that is not after it. `-Pminecraft.version=26.2` switches the three modules themselves to another version, for the IDE, the linter and the tests (`core-forge` does not compile on 1.21.2).
 
 ---
 

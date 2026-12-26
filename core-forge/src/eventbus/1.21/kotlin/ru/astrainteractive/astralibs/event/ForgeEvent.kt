@@ -9,6 +9,8 @@ import net.minecraftforge.eventbus.api.Event
 import net.minecraftforge.eventbus.api.EventPriority
 import java.util.function.Consumer
 
+internal val HIGHEST_PRIORITY: EventPriority = EventPriority.HIGHEST
+
 /**
  * Cold [Flow] of Forge [Event]s of [type] from [MinecraftForge.EVENT_BUS].
  * The listener is registered on collection and unregistered on cancellation.

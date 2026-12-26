@@ -1,6 +1,5 @@
 plugins {
-    alias(libs.plugins.gradle.forgegradle) apply false
-    alias(libs.plugins.gradle.neoforgegradle) apply false
+    id("minecraft-version") apply false
     alias(libs.plugins.klibs.gradle.dokka)
     alias(libs.plugins.klibs.gradle.java.version) apply false
     alias(libs.plugins.klibs.gradle.linter) apply false

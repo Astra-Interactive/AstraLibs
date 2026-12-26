@@ -1,9 +1,7 @@
 plugins {
-    id("ru.astrainteractive.gradleplugin.dokka")
-    id("net.minecraftforge.gradle")
+    id("minecraft-version")
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("ru.astrainteractive.gradleplugin.linter")
     id("ru.astrainteractive.gradleplugin.java.version")
     id("ru.astrainteractive.gradleplugin.publication")
     id("ru.astrainteractive.gradleplugin.rootinfo")
@@ -11,14 +9,13 @@ plugins {
 
 kotlin {
     explicitApi()
+    sourceSets.main {
+        kotlin.srcDirs(minecraft.sourceDirectories)
+    }
 }
 
-repositories {
-    minecraft.mavenizer(this)
-    mavenCentral()
-    mavenLocal()
-    maven(fg.forgeMaven)
-    maven(fg.minecraftLibsMaven)
+mavenPublishing {
+    coordinates(artifactId = minecraft.artifactId)
 }
 
 dependencies {
@@ -34,12 +31,15 @@ dependencies {
     implementation(projects.command)
     implementation(projects.core)
 
-    api(projects.coreMinecraft)
+    api(project(minecraft.corePath))
 
     testImplementation(libs.kotlin.serialization.kaml)
     testImplementation(libs.tests.kotlin.test)
 }
 
 dependencies {
-    compileOnly(minecraft.dependency(libs.minecraft.forgeversion.get()))
+    val version = minecraft.version
+    compileOnly(minecraft.server)
+    compileOnly("net.minecraftforge:forge:${version.id}-${version.forge}:universal") { isTransitive = false }
+    compileOnly("net.minecraftforge:eventbus:${version.eventbus}") { isTransitive = false }
 }

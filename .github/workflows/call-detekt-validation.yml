@@ -19,3 +19,7 @@ jobs:
         uses: gradle/gradle-build-action@ac2d340dc04d9e1113182899e983b5400c17cda1 # v3
         with:
           arguments: detekt
+      - name: Run detekt on the newest Minecraft
+        uses: gradle/gradle-build-action@ac2d340dc04d9e1113182899e983b5400c17cda1 # v3
+        with:
+          arguments: detekt -Pminecraft.version=26.2
