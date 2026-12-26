@@ -1,6 +1,7 @@
 package ru.astrainteractive.astralibs.server.permission
 
 import net.minecraft.world.entity.player.Player
+import ru.astrainteractive.astralibs.server.util.isServerOwner
 import ru.astrainteractive.klibs.mikro.core.logging.JUtiltLogger
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 
@@ -10,7 +11,7 @@ public class OpLevelKPermissible(
 
     override fun hasPermission(permission: Permission): Boolean {
         error { "#hasPermission could not load permission provider! Use LuckPerms!" }
-        return player.hasPermissions(DEFAULT_OP_LEVEL)
+        return player.isServerOwner()
     }
 
     override fun permissionSizes(permission: Permission): List<Int> {
@@ -26,9 +27,5 @@ public class OpLevelKPermissible(
     override fun minPermissionSize(permission: Permission): Int? {
         error { "#hasPermission could not load permission provider! Use LuckPerms!" }
         return null
-    }
-
-    private companion object {
-        private const val DEFAULT_OP_LEVEL = 4
     }
 }

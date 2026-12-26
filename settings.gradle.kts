@@ -1,4 +1,7 @@
+import groovy.json.JsonSlurper
+
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         mavenLocal()
         mavenCentral()
@@ -41,10 +44,20 @@ dependencyResolutionManagement {
         maven("https://maven.enginehub.org/repo/")
         maven("https://maven.minecraftforge.net/")
         maven("https://libraries.minecraft.net/")
+        maven("https://maven.neoforged.net/releases")
         maven("https://repo1.maven.org/maven2/")
         maven("https://maven.fabricmc.net/")
         maven("https://maven.playpro.com")
         maven("https://jitpack.io")
+        exclusiveContent {
+            forRepository {
+                ivy("https://piston-data.mojang.com/v1/objects/") {
+                    patternLayout { artifact("[revision]/server.[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("com.mojang.minecraft") }
+        }
     }
 }
 
@@ -54,6 +67,7 @@ rootProject.name = "AstraLibs"
 
 include(":core")
 include(":core-bukkit")
+include(":core-fabric")
 include(":core-neoforge")
 include(":core-forge")
 include(":core-minecraft")
@@ -62,3 +76,28 @@ include(":menu-bukkit")
 include(":command")
 include(":command-bukkit")
 include(":benchmarks")
+
+val isIdeSync = providers.systemProperty("idea.sync.active").getOrElse("false").toBoolean()
+if (!isIdeSync) {
+    val versions = providers.fileContents(layout.settingsDirectory.file("gradle/minecraft-versions.json")).asText.get()
+    (JsonSlurper().parseText(versions) as List<*>)
+        .map { version -> version as Map<*, *> }
+        .forEach { version ->
+            val suffix = version["minecraft"].toString().replace('.', '-')
+            val modules = mapOf(
+                "core-mc-$suffix" to "core-minecraft",
+                "core-fabric-$suffix" to "core-fabric",
+                "core-neoforge-$suffix" to "core-neoforge",
+                "core-forge-$suffix" to "core-forge"
+            )
+            modules
+                .filterValues { module -> module != "core-forge" || "forge" in version }
+                .forEach { (name, module) ->
+                    include(":versions:$name")
+                    project(":versions:$name").apply {
+                        projectDir.mkdirs()
+                        buildFileName = "../../$module/build.gradle.kts"
+                    }
+                }
+        }
+}

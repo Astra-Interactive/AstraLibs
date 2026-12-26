@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import net.minecraftforge.event.server.ServerStartedEvent
 import net.minecraftforge.event.server.ServerStoppingEvent
-import net.minecraftforge.eventbus.api.EventPriority
+import ru.astrainteractive.astralibs.event.HIGHEST_PRIORITY
 import ru.astrainteractive.astralibs.event.flowEvent
 import ru.astrainteractive.astralibs.server.util.MinecraftUtil
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
@@ -23,7 +23,7 @@ import ru.astrainteractive.klibs.mikro.core.logging.Logger
 public abstract class ForgeLifecycleServer : Lifecycle, Logger {
     private val unconfinedScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
-    public val serverStartedEvent: Job = flowEvent<ServerStartedEvent>(EventPriority.HIGHEST)
+    public val serverStartedEvent: Job = flowEvent<ServerStartedEvent>(HIGHEST_PRIORITY)
         .onEach { event -> MinecraftUtil.setServer(event.server) }
         .onEach { onEnable() }
         .catch { throwable ->
@@ -31,7 +31,7 @@ public abstract class ForgeLifecycleServer : Lifecycle, Logger {
         }
         .launchIn(unconfinedScope)
 
-    public val serverStoppingEvent: Job = flowEvent<ServerStoppingEvent>(EventPriority.HIGHEST)
+    public val serverStoppingEvent: Job = flowEvent<ServerStoppingEvent>(HIGHEST_PRIORITY)
         .onEach { onDisable() }
         .onEach { unconfinedScope.cancel() }
         .catch { throwable ->

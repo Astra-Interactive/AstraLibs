@@ -1,16 +1,20 @@
 plugins {
-    id("ru.astrainteractive.gradleplugin.dokka")
-    id("net.neoforged.gradle.userdev")
+    id("minecraft-version")
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("ru.astrainteractive.gradleplugin.linter")
-    id("ru.astrainteractive.gradleplugin.java.version")
     id("ru.astrainteractive.gradleplugin.publication")
     id("ru.astrainteractive.gradleplugin.rootinfo")
 }
 
 kotlin {
     explicitApi()
+    sourceSets.main {
+        minecraft.addSources(kotlin)
+    }
+}
+
+mavenPublishing {
+    coordinates(artifactId = minecraft.artifactId)
 }
 
 dependencies {
@@ -26,7 +30,7 @@ dependencies {
     implementation(projects.command)
     implementation(projects.core)
 
-    api(projects.coreMinecraft)
+    api(project(minecraft.corePath))
 
     testImplementation(libs.kotlin.serialization.kaml)
     testImplementation(libs.minecraft.neoforged.bus)
@@ -34,5 +38,14 @@ dependencies {
 }
 
 dependencies {
-    compileOnly(libs.minecraft.neoforgeversion)
+    val neoforge = "net.neoforged:neoforge:${minecraft.version.neoforge}"
+    compileOnly(minecraft.server)
+    compileOnly(neoforge)
+    compileOnly(neoforge) {
+        capabilities { requireCapability("net.neoforged:neoforge-dependencies") }
+    }
+}
+
+configurations.compileClasspath {
+    exclude("net.neoforged", "minecraft-dependencies")
 }

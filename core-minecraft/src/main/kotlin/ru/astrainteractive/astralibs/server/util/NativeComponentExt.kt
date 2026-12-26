@@ -1,9 +1,23 @@
 package ru.astrainteractive.astralibs.server.util
 
+import com.mojang.serialization.JsonOps
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
+import net.kyori.adventure.text.serializer.json.JSONOptions
+import net.minecraft.SharedConstants
 import net.minecraft.core.HolderLookup
 import net.minecraft.core.RegistryAccess
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.ComponentSerialization
 import ru.astrainteractive.astralibs.localization.markup.KyoriComponentSerializer
+import ru.astrainteractive.klibs.mikro.core.logging.JUtiltLogger
+
+private val logger = JUtiltLogger("NativeComponentExt")
+
+private val gameVersionSerializer: GsonComponentSerializer by lazy {
+    GsonComponentSerializer.builder()
+        .options(JSONOptions.byDataVersion().at(SharedConstants.WORLD_VERSION))
+        .build()
+}
 
 /**
  * Registries a component may resolve entries against.
@@ -24,10 +38,12 @@ private fun registryProvider(): HolderLookup.Provider {
  * @see [toKyori]
  */
 public fun net.kyori.adventure.text.Component.toNative(): Component {
-    val json = KyoriComponentSerializer.Json
-    val jsonComponent = json.serializer.serialize(this)
+    val operations = registryProvider().createSerializationContext(JsonOps.INSTANCE)
 
-    return Component.Serializer.fromJson(jsonComponent, registryProvider()) ?: Component.empty()
+    return ComponentSerialization.CODEC
+        .parse(operations, gameVersionSerializer.serializeToTree(this))
+        .resultOrPartial { message -> logger.error { "#toNative $message" } }
+        .orElseGet(Component::empty)
 }
 
 /**
@@ -36,8 +52,10 @@ public fun net.kyori.adventure.text.Component.toNative(): Component {
  * @see [toNative]
  */
 public fun Component.toKyori(): net.kyori.adventure.text.Component {
-    val json = Component.Serializer.toJson(this, registryProvider())
-    return KyoriComponentSerializer.Json.serializer.deserialize(json)
+    val operations = registryProvider().createSerializationContext(JsonOps.INSTANCE)
+    val json = ComponentSerialization.CODEC.encodeStart(operations, this).orThrow
+
+    return gameVersionSerializer.deserializeFromTree(json)
 }
 
 public fun net.kyori.adventure.text.Component.toPlain(): String {

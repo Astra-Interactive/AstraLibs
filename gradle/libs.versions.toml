@@ -16,9 +16,10 @@ jda = "6.5.0" # https://github.com/discord-jda/JDA
 jda-webhook = "0.8.4" # https://github.com/MinnDevelopment/discord-webhooks
 jmh-core = "1.37" # https://github.com/openjdk/jmh
 joml = "1.10.9" # https://github.com/JOML-CI/JOML
-klibs-gradleplugin = "2.9.1" # https://github.com/makeevrserg/gradle-plugin
+klibs-gradleplugin = "2.15.1" # https://github.com/makeevrserg/gradle-plugin
 klibs-kstorage = "5.3.1" # https://github.com/makeevrserg/klibs.kstorage
 klibs-mikro = "1.28.1" # https://github.com/makeevrserg/klibs.mikro
+klibs-rules = "0.43.1" # https://github.com/Astra-Interactive/rules-architecture
 kotlin-benchmark = "0.4.19" # https://github.com/Kotlin/kotlinx-benchmark
 kotlin-coroutines = "1.11.0" # https://github.com/Kotlin/kotlinx.coroutines
 kotlin-datetime = "0.8.0" # https://github.com/Kotlin/kotlinx-datetime
@@ -36,25 +37,21 @@ minecraft-essentialsx = "2.21.2" # https://github.com/EssentialsX/Essentials
 minecraft-fabric-api = "0.152.2+" # https://github.com/FabricMC/fabric
 minecraft-fabric-kotlin = "1.13.12+" # https://github.com/FabricMC/fabric-language-kotlin
 minecraft-fabric-loader = "0.19.3" # https://github.com/FabricMC/fabric-loader
-minecraft-fabric-loom = "1.17.19" # https://github.com/FabricMC/fabric-loom
 minecraft-fabric-yarn = "1.20.1+build.10" # https://github.com/FabricMC/yarn
 minecraft-forge-bus = "6.0.5" # https://github.com/MinecraftForge/EventBus
 minecraft-forge-jarjar = "0.2.3" # https://github.com/MinecraftForge/JarJar
-minecraft-forgegradle = "7.0.40" # https://github.com/MinecraftForge/ForgeGradle
 minecraft-forgerenamer = "1.1.7" # https://github.com/MinecraftForge/renamer
-minecraft-forgeversion = "1.21.1-52.1.16" # https://github.com/MinecraftForge/MinecraftForge
 minecraft-kyori = "4.26.1" # https://github.com/KyoriPowered/adventure - the one Paper ships, code compiled against 5.x fails on it
 minecraft-luckperms = "5.5" # https://github.com/LuckPerms/LuckPerms
+minecraft-mapping-io = "0.9.2" # https://github.com/FabricMC/mapping-io
 minecraft-mcprotocollib = "26.1-SNAPSHOT" # https://github.com/GeyserMC/MCProtocolLib
 minecraft-mockbukkit = "4.113.2" # https://github.com/MockBukkit/MockBukkit
-minecraft-mojang-version = "1.21.1" # https://www.minecraft.net
 minecraft-neoforged-bus = "8.0.5" # https://github.com/neoforged/Bus
-minecraft-neoforgegradle = "7.1.38" # https://github.com/neoforged/NeoGradle
-minecraft-neoforgeversion = "21.1.248" # https://github.com/neoforged/NeoForge
 minecraft-packetevents = "2.13.0" # https://github.com/retrooper/packetevents
 minecraft-papi = "2.12.3" # https://github.com/PlaceholderAPI/PlaceholderAPI
 minecraft-protocollib = "5.4.0" # https://github.com/dmulloy2/ProtocolLib
 minecraft-spigot = "26.1.2.build.+" # https://www.spigotmc.org
+minecraft-tiny-remapper = "0.15.0" # https://github.com/FabricMC/tiny-remapper
 minecraft-vault = "1.7.1" # https://github.com/MilkBowl/VaultAPI
 minecraft-velocity = "4.1.1" # https://github.com/PaperMC/Velocity
 telegrambots = "10.2.1" # https://github.com/rubenlagus/TelegramBots
@@ -122,25 +119,24 @@ minecraft-essentialsx = { module = "net.essentialsx:EssentialsX", version.ref = 
 minecraft-fabric-api = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "minecraft-fabric-api" }
 minecraft-fabric-kotlin = { module = "net.fabricmc:fabric-language-kotlin", version.ref = "minecraft-fabric-kotlin" }
 minecraft-fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "minecraft-fabric-loader" }
-minecraft-fabric-mojang = { module = "com.mojang:minecraft", version.ref = "minecraft-mojang-version" }
 minecraft-forge-bus = { module = "net.minecraftforge:eventbus", version.ref = "minecraft-forge-bus" }
-minecraft-forgeversion = { module = "net.minecraftforge:forge", version.ref = "minecraft-forgeversion" }
 minecraft-kyori-api = { module = "net.kyori:adventure-api", version.ref = "minecraft-kyori" }
 minecraft-kyori-gson = { module = "net.kyori:adventure-text-serializer-gson", version.ref = "minecraft-kyori" }
 minecraft-kyori-legacy = { module = "net.kyori:adventure-text-serializer-legacy", version.ref = "minecraft-kyori" }
 minecraft-kyori-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "minecraft-kyori" }
 minecraft-kyori-plain = { module = "net.kyori:adventure-text-serializer-plain", version.ref = "minecraft-kyori" }
 minecraft-luckperms = { module = "net.luckperms:api", version.ref = "minecraft-luckperms" }
+minecraft-mapping-io = { module = "net.fabricmc:mapping-io", version.ref = "minecraft-mapping-io" }
 minecraft-mcprotocollib = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "minecraft-mcprotocollib" }
 minecraft-mockbukkit = { module = "com.github.MockBukkit:MockBukkit", version.ref = "minecraft-mockbukkit" }
 minecraft-neoforged-bus = { module = "net.neoforged:bus", version.ref = "minecraft-neoforged-bus" }
-minecraft-neoforgeversion = { module = "net.neoforged:neoforge", version.ref = "minecraft-neoforgeversion" }
 minecraft-packetevents = { module = "com.github.retrooper:packetevents-spigot", version.ref = "minecraft-packetevents" }
 minecraft-paper-api = { module = "io.papermc.paper:paper-api", version.ref = "minecraft-spigot" }
 minecraft-papi = { module = "me.clip:placeholderapi", version.ref = "minecraft-papi" }
 minecraft-protocollib = { module = "com.comphenix.protocol:ProtocolLib", version.ref = "minecraft-protocollib" }
 minecraft-spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "minecraft-spigot" }
 minecraft-spigot-core = { module = "org.spigotmc:spigot", version.ref = "minecraft-spigot" }
+minecraft-tiny-remapper = { module = "net.fabricmc:tiny-remapper", version.ref = "minecraft-tiny-remapper" }
 minecraft-vaultapi = { module = "com.github.MilkBowl:VaultAPI", version.ref = "minecraft-vault" }
 minecraft-velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "minecraft-velocity" }
 telegrambots-client = { module = "org.telegram:telegrambots-client", version.ref = "telegrambots" }
@@ -157,19 +153,13 @@ tests-turbine = { module = "app.cash.turbine:turbine", version.ref = "tests-turb
 
 [plugins]
 gradle-buildconfig = { id = "com.github.gmazzo.buildconfig", version.ref = "gradle-buildconfig" }
-gradle-fabric-loom = { id = "fabric-loom", version.ref = "minecraft-fabric-loom" }
 gradle-forge-jarjar = { id = "net.minecraftforge.jarjar", version.ref = "minecraft-forge-jarjar" }
-gradle-forgegradle = { id = "net.minecraftforge.gradle", version.ref = "minecraft-forgegradle" }
 gradle-forgerenamer = { id = "net.minecraftforge.renamer", version.ref = "minecraft-forgerenamer" }
 gradle-ftp = { id = "ru.astrainteractive.ftpplugin.gradleftp", version.ref = "gradle-ftp" }
-gradle-neoforgegradle = { id = "net.neoforged.gradle.userdev", version.ref = "minecraft-neoforgegradle" }
 gradle-shadow = { id = "com.gradleup.shadow", version.ref = "gradle-shadow" }
-klibs-gradle-detekt = { id = "ru.astrainteractive.gradleplugin.detekt", version.ref = "klibs-gradleplugin" }
-klibs-gradle-detekt-compose = { id = "ru.astrainteractive.gradleplugin.detekt.compose", version.ref = "klibs-gradleplugin" }
 klibs-gradle-dokka = { id = "ru.astrainteractive.gradleplugin.dokka", version.ref = "klibs-gradleplugin" }
 klibs-gradle-java-core = { id = "ru.astrainteractive.gradleplugin.java.core", version.ref = "klibs-gradleplugin" }
 klibs-gradle-java-version = { id = "ru.astrainteractive.gradleplugin.java.version", version.ref = "klibs-gradleplugin" }
-klibs-gradle-linter = { id = "ru.astrainteractive.gradleplugin.linter", version.ref = "klibs-gradleplugin" }
 klibs-gradle-minecraft-empty = { id = "ru.astrainteractive.gradleplugin.minecraft.empty", version.ref = "klibs-gradleplugin" }
 klibs-gradle-minecraft-multiplatform = { id = "ru.astrainteractive.gradleplugin.minecraft.multiplatform", version.ref = "klibs-gradleplugin" }
 klibs-gradle-minecraft-platform = { id = "ru.astrainteractive.gradleplugin.minecraft.platform", version.ref = "klibs-gradleplugin" }
@@ -178,6 +168,7 @@ klibs-gradle-rootinfo = { id = "ru.astrainteractive.gradleplugin.rootinfo", vers
 klibs-gradle-stub-javadoc = { id = "ru.astrainteractive.gradleplugin.stub.javadoc", version.ref = "klibs-gradleplugin" }
 klibs-minecraft-resource-processor = { id = "ru.astrainteractive.gradleplugin.minecraft.resource.processor", version.ref = "klibs-gradleplugin" }
 klibs-minecraft-shadow = { id = "ru.astrainteractive.gradleplugin.minecraft.shadow", version.ref = "klibs-gradleplugin" }
+klibs-rules-gradle-detekt = { id = "ru.astrainteractive.klibs.rules.gradle.detekt", version.ref = "klibs-rules" }
 kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "kotlin-version" }
 kotlin-benchmark = { id = "org.jetbrains.kotlinx.benchmark", version.ref = "kotlin-benchmark" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-version" }

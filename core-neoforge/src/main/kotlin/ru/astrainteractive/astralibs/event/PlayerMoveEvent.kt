@@ -7,9 +7,9 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.level.storage.ServerLevelData
 import net.neoforged.neoforge.event.tick.PlayerTickEvent
 import ru.astrainteractive.astralibs.server.location.KLocation
+import ru.astrainteractive.astralibs.server.util.findKLocation
 import ru.astrainteractive.klibs.mikro.core.util.tryCast
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
@@ -37,17 +37,7 @@ public fun playerMoveFlowEvent(): Flow<PlayerMoveEvent> = flow {
         .filter { event -> event.entity is Player }
         .onEach { event ->
             val player = event.entity.tryCast<Player>() ?: return@onEach
-            val kLocation = KLocation(
-                x = event.entity.x,
-                y = event.entity.y,
-                z = event.entity.z,
-                worldName = event.entity
-                    .level()
-                    .levelData
-                    .tryCast<ServerLevelData>()
-                    ?.levelName
-                    ?: return@onEach
-            )
+            val kLocation = event.entity.findKLocation() ?: return@onEach
             val cachedLocation = cache.get(event.entity.uuid) {
                 kLocation
             }

@@ -23,7 +23,7 @@ public fun ServerPlayer.asKAudience(): KAudience = object : KAudience {
         get() = clientLocale
 
     override fun sendMessage(component: Component) {
-        displayClientMessage(component.toNative(), false)
+        sendSystemMessage(component.toNative(), false)
     }
 }
 

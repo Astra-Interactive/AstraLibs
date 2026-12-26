@@ -1,21 +1,24 @@
 plugins {
-    id("ru.astrainteractive.gradleplugin.dokka")
-    alias(libs.plugins.gradle.fabric.loom)
+    id("minecraft-version")
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("ru.astrainteractive.gradleplugin.java.version")
-    id("ru.astrainteractive.gradleplugin.linter")
     id("ru.astrainteractive.gradleplugin.publication")
     id("ru.astrainteractive.gradleplugin.rootinfo")
 }
 
 kotlin {
     explicitApi()
+    sourceSets.main {
+        minecraft.addSources(kotlin)
+    }
+}
+
+mavenPublishing {
+    coordinates(artifactId = minecraft.artifactId)
 }
 
 dependencies {
-    minecraft(libs.minecraft.fabric.mojang)
-    mappings(loom.officialMojangMappings())
+    compileOnly(minecraft.server)
 }
 
 dependencies {

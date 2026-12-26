@@ -9,6 +9,8 @@ import java.util.UUID
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
+private const val OVERWORLD_NAME = "overworld"
+
 /**
  * Thread-safe weak-reference registry for the running [MinecraftServer].
  *
@@ -40,19 +42,17 @@ public object MinecraftUtil {
 public fun MinecraftUtil.getDefaultWorldName(): String? {
     return serverOrNull
         ?.getLevel(Level.OVERWORLD)
-        ?.dimension()
-        ?.location()
-        ?.path
+        ?.let { OVERWORLD_NAME }
 }
 
 /** Returns the cached [GameProfile] for [uuid], or `null` if not cached or no server is available. */
 public fun MinecraftUtil.getPlayerGameProfile(uuid: UUID): GameProfile? {
-    return serverOrNull?.profileCache?.get(uuid)?.orElse(null)
+    return serverOrNull?.findGameProfile(uuid)
 }
 
 /** Returns the cached [GameProfile] for [name], or `null` if not cached or no server is available. */
 public fun MinecraftUtil.getPlayerGameProfile(name: String): GameProfile? {
-    return serverOrNull?.profileCache?.get(name)?.orElse(null)
+    return serverOrNull?.findGameProfile(name)
 }
 
 /** Returns a snapshot of currently online players, or an empty list when no server is available. */
