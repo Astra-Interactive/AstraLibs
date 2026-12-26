@@ -75,7 +75,7 @@ implementation("ru.astrainteractive.astralibs:core-neoforge-1.21.11:<version>")
 - Forge has no build for 1.21.2, so there is no `core-forge-1.21.2`.
 - From Forge 1.21.6 on, `flowEvent` takes a `Byte` priority and cannot cancel an event: a listener that cancels is registered on the event's own bus.
 
-To add a version, add its row to `gradle/minecraft-versions.json` in release order. Code that differs between versions lives in `<module>/src/<name>/<first version>/kotlin`; each version is compiled with the newest directory that is not after it. `-Pminecraft.version=26.2` switches the three modules themselves to another version, for the IDE, the linter and the tests (`core-forge` does not compile on 1.21.2).
+To add a version, add its row to `gradle/minecraft-versions.json` in release order. Code that differs between versions lives in `<module>/src/<name>/<first version>/kotlin`; each version is compiled with the newest directory that is not after it. `-Pminecraft.version=26.2` switches the three modules themselves to another version, for the IDE, the linter and the tests (`core-forge` does not compile on 1.21.2). It is not for publishing: the version artifacts are published without it.
 
 ---
 
