@@ -1,5 +1,6 @@
 package ru.astrainteractive.astralibs.util
 
+import com.charleskorn.kaml.YamlException
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationStrategy
@@ -57,7 +58,8 @@ public inline fun <reified T> StringFormat.writeIntoFile(value: T, file: File) {
 }
 
 /**
- * Tries to parse [file]; on failure logs the error, writes [default] to a fallback file, and returns [default].
+ * Tries to parse [file]; on failure logs the file name, the error type and, for a [YamlStringFormat], the position,
+ * writes [default] to a fallback file, and returns [default].
  * On success, writes the parsed value back to [file] and returns it.
  *
  * The fallback file is [file] itself when missing/empty, or `<name>.default.<ext>` otherwise.
@@ -71,11 +73,14 @@ public fun <T> StringFormat.parseOrWriteIntoDefault(
     val folder = file.parentFile
     if (!folder.exists()) folder.mkdirs()
     return parse(serializer, file)
-        .onFailure { throwable ->
+        .onFailure { t ->
+            val place = when {
+                this is YamlStringFormat && t is YamlException -> " at line ${t.line}, column ${t.column}"
+                else -> ""
+            }
             logger.error {
-                "#parseOrWriteIntoDefault could not parse file"
-                    .plus("${file.name}: ")
-                    .plus("${(throwable.message ?: throwable.localizedMessage)}")
+                "#parseOrWriteIntoDefault could not read ${file.name}, the default is used: "
+                    .plus("${t::class.simpleName}$place")
             }
             val defaultFile = when {
                 !file.exists() || file.length() == 0L -> file
