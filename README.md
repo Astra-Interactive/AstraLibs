@@ -1,4 +1,4 @@
-[![Maven Central](https://img.shields.io/maven-central/v/ru.astrainteractive.astralibs/core?style=flat-square)](https://central.sonatype.com/artifact/ru.astrainteractive.astralibs/core)
+[![Reposilite](https://img.shields.io/maven-metadata/v?metadataUrl=https%3A%2F%2Freposilite.astrainteractive.ru%2Freleases%2Fru%2Fastrainteractive%2Fastralibs%2Fcore%2Fmaven-metadata.xml&style=flat-square&label=reposilite)](https://reposilite.astrainteractive.ru/#/releases/ru/astrainteractive/astralibs/core)
 
 # AstraLibs
 
@@ -101,6 +101,7 @@ The IDE works with 1.21.1. `-Pminecraft.version=26.2` switches the modules thems
 ```kotlin
 repositories {
     mavenCentral()
+    maven("https://reposilite.astrainteractive.ru/releases")
 }
 
 dependencies {
