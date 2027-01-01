@@ -48,6 +48,12 @@ lookups at once, 4 by default, and leaves out owners with no skin or a failed lo
 val skins: Map<SkinOwner, PlayerSkin> = skinSource.associateBySkin(owners)
 ```
 
+`skinsFlow` shows skins as they load: it emits a new map, with every skin found so far, each time a lookup finishes:
+
+```kotlin
+val skins: Flow<Map<SkinOwner, PlayerSkin>> = skinSource.skinsFlow(owners)
+```
+
 Put a found skin on the head. A head without one stays plain:
 
 ```kotlin
