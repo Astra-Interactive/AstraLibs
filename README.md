@@ -35,6 +35,7 @@ For documentation you can open specific module
 
 - [localization](./docs/localization.md)
 - [menu-bukkit](./docs/menu-bukkit.md)
+- [skin-bukkit](./docs/skin-bukkit.md)
 - [command](./docs/command.md)
 - [command-bukit](./docs/command-bukkit.md)
 
@@ -52,6 +53,7 @@ For documentation you can open specific module
 | `command`        | Any      | Brigadier DSL core, typed argument converters, exception-driven parsing |
 | `command-bukkit` | Paper    | Paper command registration, Bukkit argument converters                  |
 | `menu-bukkit`    | Paper    | Inventory GUI framework with layouts and pagination                     |
+| `skin-bukkit`    | Paper    | Player head skins from the installed skin plugin                        |
 
 ---
 
@@ -69,6 +71,7 @@ dependencies {
     implementation("ru.astrainteractive.astralibs:command:<version>")
     implementation("ru.astrainteractive.astralibs:command-bukkit:<version>")
     implementation("ru.astrainteractive.astralibs:menu-bukkit:<version>")
+    implementation("ru.astrainteractive.astralibs:skin-bukkit:<version>")
 }
 ```
 
@@ -87,6 +90,7 @@ astralibs-core-fabric = { module = "ru.astrainteractive.astralibs:core-fabric", 
 astralibs-command = { module = "ru.astrainteractive.astralibs:command", version.ref = "astralibs" }
 astralibs-command-bukkit = { module = "ru.astrainteractive.astralibs:command-bukkit", version.ref = "astralibs" }
 astralibs-menu-bukkit = { module = "ru.astrainteractive.astralibs:menu-bukkit", version.ref = "astralibs" }
+astralibs-skin-bukkit = { module = "ru.astrainteractive.astralibs:skin-bukkit", version.ref = "astralibs" }
 ```
 
 ---

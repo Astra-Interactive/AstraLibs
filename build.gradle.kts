@@ -20,4 +20,5 @@ dependencies {
     dokka(projects.coreMinecraft)
     dokka(projects.coreNeoforge)
     dokka(projects.menuBukkit)
+    dokka(projects.skinBukkit)
 }
