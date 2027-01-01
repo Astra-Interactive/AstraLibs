@@ -55,6 +55,7 @@ minecraft-neoforgeversion = "21.1.248" # https://github.com/neoforged/NeoForge
 minecraft-packetevents = "2.13.0" # https://github.com/retrooper/packetevents
 minecraft-papi = "2.12.3" # https://github.com/PlaceholderAPI/PlaceholderAPI
 minecraft-protocollib = "5.4.0" # https://github.com/dmulloy2/ProtocolLib
+minecraft-skinsrestorer = "15.12.6" # https://github.com/SkinsRestorer/SkinsRestorer
 minecraft-spigot = "26.1.2.build.+" # https://www.spigotmc.org
 minecraft-vault = "1.7.1" # https://github.com/MilkBowl/VaultAPI
 minecraft-velocity = "4.1.1" # https://github.com/PaperMC/Velocity
@@ -140,6 +141,7 @@ minecraft-packetevents = { module = "com.github.retrooper:packetevents-spigot", 
 minecraft-paper-api = { module = "io.papermc.paper:paper-api", version.ref = "minecraft-spigot" }
 minecraft-papi = { module = "me.clip:placeholderapi", version.ref = "minecraft-papi" }
 minecraft-protocollib = { module = "com.comphenix.protocol:ProtocolLib", version.ref = "minecraft-protocollib" }
+minecraft-skinsrestorer = { module = "net.skinsrestorer:skinsrestorer-api", version.ref = "minecraft-skinsrestorer" }
 minecraft-spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "minecraft-spigot" }
 minecraft-spigot-core = { module = "org.spigotmc:spigot", version.ref = "minecraft-spigot" }
 minecraft-vaultapi = { module = "com.github.MilkBowl:VaultAPI", version.ref = "minecraft-vault" }
