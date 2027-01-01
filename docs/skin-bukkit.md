@@ -41,8 +41,8 @@ stored even when its caller is cancelled.
 val skinSource: SkinSource = AutoSkinSource().toCached(dispatchers.IO.limitedParallelism(4))
 ```
 
-Ask for the skins of a whole menu page outside the main thread. `associateBySkin` looks the owners up concurrently and
-leaves out those with no skin or a failed lookup:
+Ask for the skins of a whole menu page outside the main thread. `associateBySkin` runs at most `maxConcurrentLookups`
+lookups at once, 4 by default, and leaves out owners with no skin or a failed lookup:
 
 ```kotlin
 val skins: Map<SkinOwner, PlayerSkin> = skinSource.associateBySkin(owners)
