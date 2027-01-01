@@ -25,6 +25,6 @@ public fun SkullMeta.applyHead(player: OfflinePlayer, skin: PlayerSkin?) {
             playerProfile = profile
         }
         onlineProfile != null -> playerProfile = onlineProfile
-        uuid.version() == PREMIUM_UUID_VERSION -> owningPlayer = Bukkit.getOfflinePlayer(uuid)
+        uuid.version() == PREMIUM_UUID_VERSION -> owningPlayer = player
     }
 }
