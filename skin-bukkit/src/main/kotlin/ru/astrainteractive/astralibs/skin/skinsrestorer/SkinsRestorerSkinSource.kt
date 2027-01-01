@@ -8,22 +8,26 @@ import ru.astrainteractive.astralibs.skin.api.SkinSource
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinApiDisabledError
 import ru.astrainteractive.astralibs.skin.model.SkinApiIncompatibleError
+import ru.astrainteractive.astralibs.skin.model.SkinOwner
 import ru.astrainteractive.astralibs.skin.model.SkinRequestError
 import ru.astrainteractive.astralibs.skin.model.SkinUnknownError
 import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
-import java.util.UUID
 import kotlin.Result.Companion.success
 import kotlin.jvm.optionals.getOrNull
 
+private const val LOOKUP_PARALLELISM = 8
+
 internal class SkinsRestorerSkinSource(
-    private val lookupDispatcher: CoroutineDispatcher
+    ioDispatcher: CoroutineDispatcher
 ) : SkinSource {
-    override suspend fun loadSkin(uuid: UUID, name: String): Result<PlayerSkin?> {
+    private val lookupDispatcher = ioDispatcher.limitedParallelism(LOOKUP_PARALLELISM)
+
+    override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?> {
         return withContext(lookupDispatcher) {
             runCatching {
                 SkinsRestorerProvider.get()
                     .playerStorage
-                    .getSkinForPlayer(uuid, name)
+                    .getSkinForPlayer(owner.uuid, owner.name)
                     .getOrNull()
                     ?.let { property -> PlayerSkin(value = property.value, signature = property.signature) }
             }

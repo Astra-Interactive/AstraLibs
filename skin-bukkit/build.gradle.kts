@@ -22,8 +22,6 @@ dependencies {
     compileOnly(libs.minecraft.paper.api)
     compileOnly(libs.minecraft.skinsrestorer)
 
-    compileOnly(projects.core)
-
     implementation(libs.cache4k)
 }
 
