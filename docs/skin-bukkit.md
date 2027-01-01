@@ -18,11 +18,13 @@ Add `SkinsRestorer` to the `softdepend` list of the plugin. The module expects t
 
 `AutoSkinSource` asks in this order and takes the first skin found:
 
-1. SkinsRestorer, when it is enabled. A failed lookup is logged once per error type and the next source is asked. The
-   lookup may ask Mojang, by the settings of SkinsRestorer.
+1. SkinsRestorer, when it is enabled. The lookup may ask Mojang, by the settings of SkinsRestorer.
 2. Minecraft itself, which needs no plugin. An online player whose profile has a skin gives that one. Otherwise Mojang
    is asked for a version 4 UUID, the kind a Mojang account has, on an offline-mode server too. Any other UUID has no
    skin and is not sent to Mojang.
+
+A failed lookup is logged and the next source is asked. The same type of error is logged at most once per
+`errorLogInterval`, five minutes by default.
 
 ## Usage
 

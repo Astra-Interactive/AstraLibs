@@ -1,5 +1,6 @@
 package ru.astrainteractive.astralibs.skin.decorator
 
+import io.github.reactivecircus.cache4k.Cache
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.bukkit.Bukkit
@@ -10,19 +11,23 @@ import ru.astrainteractive.astralibs.skin.model.SkinOwner
 import ru.astrainteractive.astralibs.skin.skinsrestorer.SkinsRestorerSkinSource
 import ru.astrainteractive.klibs.mikro.core.logging.JUtiltLogger
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.Result.Companion.success
 import kotlin.reflect.KClass
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 public class AutoSkinSource(
-    private val dispatcher: CoroutineDispatcher
+    private val dispatcher: CoroutineDispatcher,
+    errorLogInterval: Duration = 5.minutes
 ) : SkinSource,
     Logger by JUtiltLogger("AstraLibs-AutoSkinSource") {
     private val skinsRestorerSkinSource by lazy { SkinsRestorerSkinSource() }
 
     private val minecraftSkinSource = MinecraftSkinSource()
 
-    private val loggedErrorTypes = ConcurrentHashMap.newKeySet<KClass<out Throwable>>()
+    private val loggedErrorTypes = Cache.Builder<KClass<out Throwable>, Unit>()
+        .expireAfterWrite(errorLogInterval)
+        .build()
 
     private fun findEnabledSources(): List<SkinSource> {
         return buildList {
@@ -34,8 +39,9 @@ public class AutoSkinSource(
     private suspend fun findSkin(source: SkinSource, owner: SkinOwner): PlayerSkin? {
         return source.loadSkin(owner)
             .onFailure { t ->
-                if (!loggedErrorTypes.add(t::class)) return@onFailure
-                error(t) { "#findSkin skin of ${owner.name} was not loaded" }
+                loggedErrorTypes.get(t::class) {
+                    error(t) { "#findSkin skin of ${owner.name} was not loaded" }
+                }
             }
             .getOrNull()
     }
