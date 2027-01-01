@@ -1,8 +1,7 @@
 # Module skin-bukkit
 
-Player heads with the skin a server's skin plugin has for the player. SkinsRestorer is supported and stays optional:
-without it every head keeps the skin the server knows. The head itself never makes the server ask Mojang; the
-SkinsRestorer lookup may ask it, by the settings of SkinsRestorer.
+Player heads with the skins of their players. A skin comes from SkinsRestorer when the server has it, else from the
+server itself and Mojang. SkinsRestorer stays optional.
 
 ## Installation
 
@@ -15,23 +14,39 @@ dependencies {
 Add `SkinsRestorer` to the `softdepend` list of the plugin. The module expects the plugin to bring `mikro-core` and
 `kotlinx-coroutines-core`.
 
+## Sources
+
+`AutoSkinSource` asks in this order and takes the first skin found:
+
+1. SkinsRestorer, when it is enabled. A failed lookup is logged once per error type and the next source is asked. The
+   lookup may ask Mojang, by the settings of SkinsRestorer.
+2. Minecraft itself, which needs no plugin. An online player whose profile has a skin gives that one. Otherwise Mojang
+   is asked for a version 4 UUID, the kind a Mojang account has, on an offline-mode server too. Any other UUID has no
+   skin and is not sent to Mojang.
+
 ## Usage
 
 Keep one source for the whole plugin, so that all menus share its cache. `AutoSkinSource` looks for an enabled skin
-plugin on every lookup, so it can be created at any time. A lookup of a skin plugin blocks its thread, so pass a
-dispatcher that limits how many run at once. `toCached` keeps each answer, a failed one too, for five minutes.
+plugin on every lookup, so it can be created at any time. A lookup blocks its thread, so pass a dispatcher that limits
+how many run at once. `toCached` keeps each answer, a failed one too, for five minutes.
 
 ```kotlin
 val skinSource: SkinSource = AutoSkinSource(dispatchers.IO.limitedParallelism(8)).toCached()
 ```
 
-Ask for a skin outside the main thread and put it on the head:
+Ask for the skins of a whole menu page outside the main thread. `associateBySkin` looks the owners up concurrently and
+leaves out those with no skin or a failed lookup:
 
 ```kotlin
-val skin: PlayerSkin? = skinSource.loadSkin(SkinOwner(uuid = player.uniqueId, name = playerName)).getOrNull()
+val skins: Map<SkinOwner, PlayerSkin> = skinSource.associateBySkin(owners)
+```
 
+Put a found skin on the head. A head without one stays plain:
+
+```kotlin
 val item = ItemStack(Material.PLAYER_HEAD)
-item.editMeta(SkullMeta::class.java) { meta ->
-    meta.applyHead(player, skin)
+val skin = skins[owner]
+if (skin != null) {
+    item.editMeta(SkullMeta::class.java) { meta -> meta.applySkin(owner.uuid, skin) }
 }
 ```

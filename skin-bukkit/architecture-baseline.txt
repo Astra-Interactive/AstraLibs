@@ -1,1 +1,1 @@
-UtilShape	src/main/kotlin/ru/astrainteractive/astralibs/skin/decorator/SkinSourceExt.kt	SkinSource.toCached
+UtilShape	src/main/kotlin/ru/astrainteractive/astralibs/skin/decorator/CachingSkinSource.kt	SkinSource.toCached
