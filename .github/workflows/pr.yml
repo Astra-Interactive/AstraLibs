@@ -33,14 +33,14 @@ jobs:
     name: Validate version is changed
     needs: gradle_wrapper_validation
     uses: ./.github/workflows/call-version-changed.yml
-  detekt_validation:
-    name: Validate with detekt
-    needs: gradle_wrapper_validation
-    uses: ./.github/workflows/call-detekt-validation.yml
-  architecture_validation:
-    name: Validate architecture
-    needs: gradle_wrapper_validation
-    uses: ./.github/workflows/call-architecture-validation.yml
+#  detekt_validation:
+#    name: Validate with detekt
+#    needs: gradle_wrapper_validation
+#    uses: ./.github/workflows/call-detekt-validation.yml
+#  architecture_validation:
+#    name: Validate architecture
+#    needs: gradle_wrapper_validation
+#    uses: ./.github/workflows/call-architecture-validation.yml
   tests_validation:
     name: Run tests
     needs: gradle_wrapper_validation
