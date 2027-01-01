@@ -1,8 +1,6 @@
 package ru.astrainteractive.astralibs.skin.decorator
 
 import io.github.reactivecircus.cache4k.Cache
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import org.bukkit.Bukkit
 import ru.astrainteractive.astralibs.skin.api.SkinSource
 import ru.astrainteractive.astralibs.skin.minecraft.MinecraftSkinSource
@@ -17,7 +15,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 public class AutoSkinSource(
-    private val dispatcher: CoroutineDispatcher,
     errorLogInterval: Duration = 5.minutes
 ) : SkinSource,
     Logger by JUtiltLogger("AstraLibs-AutoSkinSource") {
@@ -47,9 +44,7 @@ public class AutoSkinSource(
     }
 
     override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?> {
-        return withContext(dispatcher) {
-            val skin = findEnabledSources().firstNotNullOfOrNull { source -> findSkin(source, owner) }
-            success(skin)
-        }
+        val skin = findEnabledSources().firstNotNullOfOrNull { source -> findSkin(source, owner) }
+        return success(skin)
     }
 }

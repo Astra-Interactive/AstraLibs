@@ -9,6 +9,7 @@ import ru.astrainteractive.astralibs.skin.model.SkinApiIncompatibleError
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
 import ru.astrainteractive.astralibs.skin.model.SkinRequestError
 import ru.astrainteractive.astralibs.skin.model.SkinUnknownError
+import ru.astrainteractive.astralibs.skin.util.isMojangAccount
 import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
 import kotlin.Result.Companion.success
 import kotlin.jvm.optionals.getOrNull
@@ -18,7 +19,7 @@ internal class SkinsRestorerSkinSource : SkinSource {
         return runCatching {
             SkinsRestorerProvider.get()
                 .playerStorage
-                .getSkinForPlayer(owner.uuid, owner.name)
+                .getSkinForPlayer(owner.uuid, owner.name, owner.uuid.isMojangAccount())
                 .getOrNull()
                 ?.let { property -> PlayerSkin(value = property.value, signature = property.signature) }
         }

@@ -29,11 +29,16 @@ A failed lookup is logged and the next source is asked. The same type of error i
 ## Usage
 
 Keep one source for the whole plugin, so that all menus share its cache. `AutoSkinSource` looks for an enabled skin
-plugin on every lookup, so it can be created at any time. A lookup blocks its thread, so pass a dispatcher that limits
-how many run at once. `toCached` keeps each answer, a failed one too, for five minutes.
+plugin on every lookup, so it can be created at any time. A lookup blocks its thread: `toCached` runs it on the given
+dispatcher, which also limits how many run at once. SkinsRestorer 15.12.7 sends ten names to Mojang at a time and records
+the rest as having no account, so keep the limit low when several plugins show heads.
+
+`toCached` keeps a found skin for `timeToLive`, five minutes by default. A missing skin and a failure are kept for
+`missTimeToLive`, 30 seconds by default, since Mojang reports an outage as a missing skin. A lookup that has started is
+stored even when its caller is cancelled.
 
 ```kotlin
-val skinSource: SkinSource = AutoSkinSource(dispatchers.IO.limitedParallelism(8)).toCached()
+val skinSource: SkinSource = AutoSkinSource().toCached(dispatchers.IO.limitedParallelism(4))
 ```
 
 Ask for the skins of a whole menu page outside the main thread. `associateBySkin` looks the owners up concurrently and
