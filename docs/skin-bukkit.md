@@ -1,7 +1,7 @@
 # Module skin-bukkit
 
-Player heads with the skins of their players. A skin comes from SkinsRestorer when the server has it, else from the
-server itself and Mojang. SkinsRestorer stays optional.
+Player head skins loaded from installed skin plugins or Mojang and cached on disk in a shared server directory.
+SkinsRestorer stays optional.
 
 ## Installation
 
@@ -11,55 +11,35 @@ dependencies {
 }
 ```
 
-Add `SkinsRestorer` to the `softdepend` list of the plugin. The module expects the plugin to bring `mikro-core` and
-`kotlinx-coroutines-core`.
-
-## Sources
-
-`AutoSkinSource` asks in this order and takes the first skin found:
-
-1. SkinsRestorer, when it is enabled. The lookup may ask Mojang, by the settings of SkinsRestorer.
-2. Minecraft itself, which needs no plugin. An online player whose profile has a skin gives that one. Otherwise Mojang
-   is asked for a version 4 UUID, the kind a Mojang account has, on an offline-mode server too. Any other UUID has no
-   skin and is not sent to Mojang.
-
-A failed lookup is logged and the next source is asked. The same type of error is logged at most once per
-`errorLogInterval`, five minutes by default.
+Add `SkinsRestorer` to the `softdepend` list of the plugin. The module expects the plugin to bring `mikro-core`,
+`kotlinx-coroutines-core`, and `kotlinx-serialization-json`.
 
 ## Usage
 
-Keep one source for the whole plugin, so that all menus share its cache. `AutoSkinSource` looks for an enabled skin
-plugin on every lookup, so it can be created at any time. A lookup blocks its thread: `toCached` runs it on the given
-dispatcher, which also limits how many run at once. SkinsRestorer 15.12.7 sends ten names to Mojang at a time and records
-the rest as having no account, so keep the limit low when several plugins show heads.
-
-`toCached` keeps a found skin for `timeToLive`, five minutes by default. A missing skin and a failure are kept for
-`missTimeToLive`, 30 seconds by default, since Mojang reports an outage as a missing skin. A lookup that has started is
-stored even when its caller is cancelled.
+Create a `SkinSource` from the plugin and wrap it with the shared on-disk cache:
 
 ```kotlin
-val skinSource: SkinSource = AutoSkinSource().toCached(dispatchers.IO.limitedParallelism(4))
+val skinSource: SkinSource = plugin.createSkinSource()
+val cachedSkinSource: CachedSkinSource = skinSource.toCached(
+    pluginsDirectory = plugin.server.pluginsFolder
+)
+
+val skin: PlayerSkin = cachedSkinSource.loadSkin(owner).getOrNull() ?: return
 ```
 
-Ask for the skins of a whole menu page outside the main thread. `associateBySkin` runs at most `maxConcurrentLookups`
-lookups at once, 4 by default, and leaves out owners with no skin or a failed lookup:
+`createSkinSource()` checks whether `SkinsRestorer` is enabled and builds a composite source (`SkinsRestorer` when
+enabled, followed by online player profiles and Mojang for version 4 UUIDs).
 
-```kotlin
-val skins: Map<SkinOwner, PlayerSkin> = skinSource.associateBySkin(owners)
-```
+`toCached(pluginsDirectory, cacheTtl, maxConcurrentLoads)` returns the receiver as-is if it is already a
+`CachedSkinSource`, otherwise stores skins as `.json` files under `<pluginsDirectory>/AstraLibs/skin-cache` so all
+plugins on the server share the same cache without keeping skins in RAM. Disk writes use atomic temp-file renames, and
+upstream loads are bounded with a coroutine `Semaphore`.
 
-`skinsFlow` shows skins as they load: it emits a new map, with every skin found so far, each time a lookup finishes:
-
-```kotlin
-val skins: Flow<Map<SkinOwner, PlayerSkin>> = skinSource.skinsFlow(owners)
-```
-
-Put a found skin on the head. A head without one stays plain:
+Apply a loaded skin to a player head:
 
 ```kotlin
 val item = ItemStack(Material.PLAYER_HEAD)
-val skin = skins[owner]
-if (skin != null) {
-    item.editMeta(SkullMeta::class.java) { meta -> meta.applySkin(owner.uuid, skin) }
+item.editMeta(SkullMeta::class.java) { meta ->
+    meta.applySkin(owner.uuid, skin)
 }
 ```

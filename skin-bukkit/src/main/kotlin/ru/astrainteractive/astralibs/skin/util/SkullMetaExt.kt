@@ -8,12 +8,15 @@ import java.util.UUID
 
 public fun SkullMeta.applySkin(uuid: UUID, skin: PlayerSkin) {
     val profile = Bukkit.createProfile(uuid)
-    profile.setProperty(
-        ProfileProperty(
-            "textures",
-            skin.value,
-            skin.signature
-        )
+    val signature = when (skin) {
+        is PlayerSkin.Signed -> skin.signature
+        is PlayerSkin.Unsigned -> null
+    }
+    val property = ProfileProperty(
+        "textures",
+        skin.value,
+        signature
     )
+    profile.setProperty(property)
     playerProfile = profile
 }
