@@ -1,6 +1,10 @@
 package ru.astrainteractive.astralibs.util
 
 import com.charleskorn.kaml.YamlException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationStrategy
@@ -8,6 +12,7 @@ import kotlinx.serialization.StringFormat
 import kotlinx.serialization.serializer
 import ru.astrainteractive.klibs.kstorage.api.impl.DefaultMutableKrate
 import ru.astrainteractive.klibs.kstorage.api.value.ValueFactory
+import ru.astrainteractive.klibs.kstorage.suspend.impl.DefaultSuspendMutableKrate
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 import java.io.File
@@ -141,3 +146,47 @@ public inline fun <reified T> StringFormat.krateOf(
         }
     }
 )
+
+/**
+ * Suspending counterpart of [krateOf] backed by [file], bounding concurrent file I/O on [ioDispatcher] with a
+ * [Semaphore] of [concurrencyLimit] permits.
+ */
+public inline fun <reified T> StringFormat.suspendKrateOf(
+    file: File,
+    factory: ValueFactory<T>,
+    ioDispatcher: CoroutineDispatcher,
+    concurrencyLimit: Int = 1
+): DefaultSuspendMutableKrate<Result<T>> {
+    val semaphore = Semaphore(concurrencyLimit)
+    return DefaultSuspendMutableKrate(
+        factory = { Result.success(factory.create()) },
+        loader = {
+            semaphore.withPermit {
+                withContext(ioDispatcher) {
+                    val result = if (!file.exists() || file.length() == 0L) {
+                        Result.success(factory.create())
+                    } else {
+                        parse<T>(file)
+                    }
+                    result.onSuccess { value -> writeIntoFile<T>(value, file) }
+                }
+            }
+        },
+        saver = { result ->
+            semaphore.withPermit {
+                withContext(ioDispatcher) {
+                    result.onSuccess { value ->
+                        if (value == null) {
+                            file.delete()
+                        } else {
+                            writeIntoFile<T>(
+                                value = value,
+                                file = file
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
