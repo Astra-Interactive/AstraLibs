@@ -52,10 +52,7 @@ internal class ReactiveLifecycleSlot<T : Any>(
         stateFlow.value.active?.instance?.let(controller::reload)
     }
 
-    fun activate(epoch: Long, factory: () -> T) {
-        deactivate(epoch)
-        if (!isEpochActive(epoch)) return
-        val instance = controller.create(factory) ?: return
+    fun activate(epoch: Long, instance: T) {
         if (!isEpochActive(epoch)) return
         if (!controller.enable(instance)) return
         val entry = ActiveLifecycleEntry(epoch, instance)
