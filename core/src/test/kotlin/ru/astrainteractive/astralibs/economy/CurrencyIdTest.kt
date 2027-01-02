@@ -2,10 +2,12 @@ package ru.astrainteractive.astralibs.economy
 
 import com.charleskorn.kaml.Yaml
 import kotlinx.serialization.Serializable
+import ru.astrainteractive.astralibs.economy.model.BlankCurrencyIdError
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class CurrencyIdTest {
     @Serializable
@@ -30,17 +32,34 @@ class CurrencyIdTest {
     }
 
     @Test
-    fun GIVEN_empty_value_WHEN_creating_currency_id_THEN_throws_illegal_argument() {
-        assertFailsWith<IllegalArgumentException> {
-            CurrencyId("")
-        }
+    fun GIVEN_empty_value_WHEN_parse_called_THEN_returns_blank_currency_id_error() {
+        val result = CurrencyId.parse("")
+
+        assertTrue(result.isFailure)
+        assertIs<BlankCurrencyIdError>(result.exceptionOrNull())
     }
 
     @Test
-    fun GIVEN_blank_value_WHEN_creating_currency_id_THEN_throws_illegal_argument() {
-        assertFailsWith<IllegalArgumentException> {
-            CurrencyId("   \t\n")
-        }
+    fun GIVEN_whitespace_value_WHEN_parse_called_THEN_returns_blank_currency_id_error() {
+        val result = CurrencyId.parse("   \t\n")
+
+        assertTrue(result.isFailure)
+        assertIs<BlankCurrencyIdError>(result.exceptionOrNull())
+    }
+
+    @Test
+    fun GIVEN_valid_value_WHEN_parse_called_THEN_returns_currency_id() {
+        val result = CurrencyId.parse("usd")
+
+        assertTrue(result.isSuccess)
+        assertEquals(CurrencyId("usd"), result.getOrNull())
+    }
+
+    @Test
+    fun GIVEN_blank_value_WHEN_constructing_currency_id_THEN_does_not_throw() {
+        val currencyId = CurrencyId("")
+
+        assertEquals("", currencyId.value)
     }
 
     @Test

@@ -33,5 +33,6 @@ dependencies {
     implementation(projects.core)
 
     testImplementation(libs.kotlin.serialization.kaml)
+    testImplementation(libs.minecraft.kyori.api)
     testImplementation(libs.tests.kotlin.test)
 }
