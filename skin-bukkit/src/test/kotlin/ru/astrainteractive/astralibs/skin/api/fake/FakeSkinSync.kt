@@ -17,7 +17,7 @@ internal class FakeSkinSync : SkinSync {
         private set
 
     fun emitUpdate(uuid: UUID, skin: PlayerSkin) {
-        lastConsumer?.onSkinUpdated(uuid, skin)
+        lastConsumer?.update(uuid, skin)
     }
 
     override fun bind(consumer: SkinUpdateConsumer): Lifecycle {

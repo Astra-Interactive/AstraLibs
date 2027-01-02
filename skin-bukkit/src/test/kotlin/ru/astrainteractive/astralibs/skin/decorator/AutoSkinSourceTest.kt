@@ -3,6 +3,7 @@ package ru.astrainteractive.astralibs.skin.decorator
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
 import ru.astrainteractive.astralibs.skin.api.fake.FakeOnlineSkinReader
+import ru.astrainteractive.astralibs.skin.api.fake.FakePluginStatusProvider
 import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinSource
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
@@ -21,16 +22,18 @@ class AutoSkinSourceTest {
             val owner = createOwner("OnlinePlayer")
             val onlineSkin = PlayerSkin(value = "online-value", signature = "online-sig")
             var skinsRestorerConstructed = false
-            val skinsRestorerSource = FakeSkinSource { Result.success(PlayerSkin(value = "sr", signature = null)) }
-            val mojangSource = FakeSkinSource { Result.success(PlayerSkin(value = "mojang", signature = null)) }
+            val srSkin = PlayerSkin(value = "sr", signature = null)
+            val mojangSkin = PlayerSkin(value = "mojang", signature = null)
+            val skinsRestorerSource = FakeSkinSource { Result.success(srSkin) }
+            val mojangSource = FakeSkinSource { Result.success(mojangSkin) }
             val source = AutoSkinSource(
                 onlineSkinReader = FakeOnlineSkinReader { onlineSkin },
-                skinsRestorerSourceProvider = {
+                pluginStatusProvider = FakePluginStatusProvider(setOf(SKINS_RESTORER_PLUGIN)),
+                skinsRestorerSource = lazy {
                     skinsRestorerConstructed = true
                     skinsRestorerSource
                 },
-                minecraftMojangSource = mojangSource,
-                isSkinsRestorerEnabled = { true }
+                minecraftMojangSource = mojangSource
             )
 
             val result = source.loadSkin(owner)
@@ -47,13 +50,17 @@ class AutoSkinSourceTest {
         return runTest {
             val owner = createOwner("FallbackPlayer")
             val mojangSkin = PlayerSkin(value = "mojang-value", signature = "mojang-sig")
-            val skinsRestorerSource = FakeSkinSource { Result.failure(IllegalStateException("SR unavailable")) }
+            val skinsRestorerSource = FakeSkinSource {
+                Result.failure(IllegalStateException("SR unavailable"))
+            }
             val mojangSource = FakeSkinSource { Result.success(mojangSkin) }
             val source = AutoSkinSource(
-                onlineSkinReader = FakeOnlineSkinReader { throw IllegalStateException("online reader error") },
-                skinsRestorerSourceProvider = { skinsRestorerSource },
-                minecraftMojangSource = mojangSource,
-                isSkinsRestorerEnabled = { true }
+                onlineSkinReader = FakeOnlineSkinReader {
+                    throw IllegalStateException("online reader error")
+                },
+                pluginStatusProvider = FakePluginStatusProvider(setOf(SKINS_RESTORER_PLUGIN)),
+                skinsRestorerSource = lazy { skinsRestorerSource },
+                minecraftMojangSource = mojangSource
             )
 
             val result = source.loadSkin(owner)
@@ -69,13 +76,14 @@ class AutoSkinSourceTest {
         return runTest {
             val owner = createOwner("SkinsRestorerPlayer")
             val srSkin = PlayerSkin(value = "sr-value", signature = "sr-sig")
+            val mojangSkin = PlayerSkin(value = "mojang", signature = null)
             val skinsRestorerSource = FakeSkinSource { Result.success(srSkin) }
-            val mojangSource = FakeSkinSource { Result.success(PlayerSkin(value = "mojang", signature = null)) }
+            val mojangSource = FakeSkinSource { Result.success(mojangSkin) }
             val source = AutoSkinSource(
                 onlineSkinReader = FakeOnlineSkinReader { null },
-                skinsRestorerSourceProvider = { skinsRestorerSource },
-                minecraftMojangSource = mojangSource,
-                isSkinsRestorerEnabled = { true }
+                pluginStatusProvider = FakePluginStatusProvider(setOf(SKINS_RESTORER_PLUGIN)),
+                skinsRestorerSource = lazy { skinsRestorerSource },
+                minecraftMojangSource = mojangSource
             )
 
             val result = source.loadSkin(owner)
@@ -95,12 +103,12 @@ class AutoSkinSourceTest {
             val mojangSource = FakeSkinSource { Result.success(mojangSkin) }
             val source = AutoSkinSource(
                 onlineSkinReader = FakeOnlineSkinReader { null },
-                skinsRestorerSourceProvider = {
+                pluginStatusProvider = FakePluginStatusProvider(),
+                skinsRestorerSource = lazy {
                     skinsRestorerConstructed = true
                     FakeSkinSource()
                 },
-                minecraftMojangSource = mojangSource,
-                isSkinsRestorerEnabled = { false }
+                minecraftMojangSource = mojangSource
             )
 
             val result = source.loadSkin(owner)
@@ -120,9 +128,9 @@ class AutoSkinSourceTest {
             val mojangSource = FakeSkinSource { Result.success(null) }
             val source = AutoSkinSource(
                 onlineSkinReader = FakeOnlineSkinReader { null },
-                skinsRestorerSourceProvider = { skinsRestorerSource },
-                minecraftMojangSource = mojangSource,
-                isSkinsRestorerEnabled = { true }
+                pluginStatusProvider = FakePluginStatusProvider(setOf(SKINS_RESTORER_PLUGIN)),
+                skinsRestorerSource = lazy { skinsRestorerSource },
+                minecraftMojangSource = mojangSource
             )
 
             val result = source.loadSkin(owner)
@@ -138,9 +146,9 @@ class AutoSkinSourceTest {
             val owner = createOwner("UnknownPlayer")
             val source = AutoSkinSource(
                 onlineSkinReader = FakeOnlineSkinReader { null },
-                skinsRestorerSourceProvider = { FakeSkinSource { Result.success(null) } },
-                minecraftMojangSource = FakeSkinSource { Result.success(null) },
-                isSkinsRestorerEnabled = { true }
+                pluginStatusProvider = FakePluginStatusProvider(setOf(SKINS_RESTORER_PLUGIN)),
+                skinsRestorerSource = lazy { FakeSkinSource { Result.success(null) } },
+                minecraftMojangSource = FakeSkinSource { Result.success(null) }
             )
 
             val result = source.loadSkin(owner)
@@ -152,5 +160,9 @@ class AutoSkinSourceTest {
 
     private fun createOwner(name: String): SkinOwner {
         return SkinOwner(uuid = UUID.randomUUID(), name = name)
+    }
+
+    private companion object {
+        const val SKINS_RESTORER_PLUGIN: String = "SkinsRestorer"
     }
 }

@@ -1,7 +1,9 @@
-package ru.astrainteractive.astralibs.skin.storage
+package ru.astrainteractive.astralibs.skin.file
 
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
+import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinErrorLogger
+import ru.astrainteractive.astralibs.skin.codec.SkinFileCodec
 import ru.astrainteractive.astralibs.skin.model.CachedSkin
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import java.io.File
@@ -13,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class FileSkinDiskStoreTest {
     @Test
@@ -20,17 +23,17 @@ class FileSkinDiskStoreTest {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-roundtrip").toFile()
             try {
-                val store = FileSkinDiskStore(tempDir)
+                val store = createStore(tempDir)
                 val signedUuid = UUID.randomUUID()
                 val unsignedUuid = UUID.randomUUID()
                 val unknownUuid = UUID.randomUUID()
                 val signedEntry = CachedSkin(
                     skin = PlayerSkin(value = "signed-value", signature = "signed-sig"),
-                    updatedAtEpochMillis = 10_000L
+                    updatedAt = Instant.fromEpochMilliseconds(10_000L)
                 )
                 val unsignedEntry = CachedSkin(
                     skin = PlayerSkin(value = "unsigned-value", signature = null),
-                    updatedAtEpochMillis = 20_000L
+                    updatedAt = Instant.fromEpochMilliseconds(20_000L)
                 )
 
                 store.save(signedUuid, signedEntry)
@@ -52,33 +55,30 @@ class FileSkinDiskStoreTest {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-crlf").toFile()
             try {
-                val store = FileSkinDiskStore(tempDir)
+                val store = createStore(tempDir)
+                val crlf = "$CR$LF"
                 val crlfSignedUuid = UUID.randomUUID()
                 val crlfThreeLineUuid = UUID.randomUUID()
-                val crlfFourLineBlankSigUuid = UUID.randomUUID()
-                val lfThreeLineNoTrailingNewlineUuid = UUID.randomUUID()
+                val crlfFourLineUuid = UUID.randomUUID()
+                val lfNoTrailingUuid = UUID.randomUUID()
 
-                writeRawFile(tempDir, "$crlfSignedUuid.skin", "v1\r\n10000\r\nsigned-val\r\nsigned-sig\r\n")
-                writeRawFile(tempDir, "$crlfThreeLineUuid.skin", "v1\r\n20000\r\nunsigned-3-line\r\n")
-                writeRawFile(tempDir, "$crlfFourLineBlankSigUuid.skin", "v1\r\n30000\r\nunsigned-4-line\r\n\r\n")
-                writeRawFile(tempDir, "$lfThreeLineNoTrailingNewlineUuid.skin", "v1\n40000\nunsigned-no-nl")
+                writeJoined(tempDir, "$crlfSignedUuid.skin", crlf, "v1", "10000", "signed-val", "signed-sig", "")
+                writeJoined(tempDir, "$crlfThreeLineUuid.skin", crlf, "v1", "20000", "unsigned-3-line", "")
+                writeJoined(tempDir, "$crlfFourLineUuid.skin", crlf, "v1", "30000", "unsigned-4-line", "", "")
+                writeRawFile(
+                    tempDir,
+                    "$lfNoTrailingUuid.skin",
+                    """
+                        v1
+                        40000
+                        unsigned-no-nl
+                    """.trimIndent()
+                )
 
-                assertEquals(
-                    CachedSkin(PlayerSkin(value = "signed-val", signature = "signed-sig"), 10_000L),
-                    store.find(crlfSignedUuid)
-                )
-                assertEquals(
-                    CachedSkin(PlayerSkin(value = "unsigned-3-line", signature = null), 20_000L),
-                    store.find(crlfThreeLineUuid)
-                )
-                assertEquals(
-                    CachedSkin(PlayerSkin(value = "unsigned-4-line", signature = null), 30_000L),
-                    store.find(crlfFourLineBlankSigUuid)
-                )
-                assertEquals(
-                    CachedSkin(PlayerSkin(value = "unsigned-no-nl", signature = null), 40_000L),
-                    store.find(lfThreeLineNoTrailingNewlineUuid)
-                )
+                assertEquals(cached("signed-val", "signed-sig", 10_000L), store.find(crlfSignedUuid))
+                assertEquals(cached("unsigned-3-line", null, 20_000L), store.find(crlfThreeLineUuid))
+                assertEquals(cached("unsigned-4-line", null, 30_000L), store.find(crlfFourLineUuid))
+                assertEquals(cached("unsigned-no-nl", null, 40_000L), store.find(lfNoTrailingUuid))
             } finally {
                 tempDir.deleteRecursively()
             }
@@ -90,12 +90,9 @@ class FileSkinDiskStoreTest {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-corrupt").toFile()
             try {
-                val store = FileSkinDiskStore(tempDir)
+                val store = createStore(tempDir)
                 val validUuid = UUID.randomUUID()
-                val validEntry = CachedSkin(
-                    skin = PlayerSkin(value = "valid-value", signature = "valid-sig"),
-                    updatedAtEpochMillis = 30_000L
-                )
+                val validEntry = cached("valid-value", "valid-sig", 30_000L)
                 store.save(validUuid, validEntry)
 
                 val badVersionUuid = UUID.randomUUID()
@@ -103,14 +100,15 @@ class FileSkinDiskStoreTest {
                 val blankValueUuid = UUID.randomUUID()
                 val tooShortUuid = UUID.randomUUID()
                 val tooLongUuid = UUID.randomUUID()
+                val lf = LF.toString()
 
-                writeRawFile(tempDir, "${UUID.randomUUID()}.1234.tmp", "v1\n1000\ntmp-value\ntmp-sig\n")
-                writeRawFile(tempDir, "not-a-uuid.skin", "v1\n1000\nvalue\nsig\n")
-                writeRawFile(tempDir, "$badVersionUuid.skin", "v99\n1000\nvalue\nsig\n")
-                writeRawFile(tempDir, "$badTimestampUuid.skin", "v1\nnot-a-long\nvalue\nsig\n")
-                writeRawFile(tempDir, "$blankValueUuid.skin", "v1\n1000\n   \nsig\n")
-                writeRawFile(tempDir, "$tooShortUuid.skin", "v1\n1000\n")
-                writeRawFile(tempDir, "$tooLongUuid.skin", "v1\n1000\nvalue\nsig\nextra\n")
+                writeJoined(tempDir, "${UUID.randomUUID()}.1234.tmp", lf, "v1", "1000", "tmp-value", "tmp-sig", "")
+                writeJoined(tempDir, "not-a-uuid.skin", lf, "v1", "1000", "value", "sig", "")
+                writeJoined(tempDir, "$badVersionUuid.skin", lf, "v99", "1000", "value", "sig", "")
+                writeJoined(tempDir, "$badTimestampUuid.skin", lf, "v1", "not-a-long", "value", "sig", "")
+                writeJoined(tempDir, "$blankValueUuid.skin", lf, "v1", "1000", "   ", "sig", "")
+                writeJoined(tempDir, "$tooShortUuid.skin", lf, "v1", "1000", "")
+                writeJoined(tempDir, "$tooLongUuid.skin", lf, "v1", "1000", "value", "sig", "extra", "")
 
                 assertEquals(validEntry, store.find(validUuid))
                 assertNull(store.find(badVersionUuid))
@@ -129,7 +127,7 @@ class FileSkinDiskStoreTest {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-prune").toFile()
             try {
-                val store = FileSkinDiskStore(tempDir)
+                val store = createStore(tempDir)
                 val oldestUuid = UUID.randomUUID()
                 val secondOldestUuid = UUID.randomUUID()
                 val secondNewestUuid = UUID.randomUUID()
@@ -137,11 +135,7 @@ class FileSkinDiskStoreTest {
 
                 val orderedUuids = listOf(oldestUuid, secondOldestUuid, secondNewestUuid, newestUuid)
                 orderedUuids.forEachIndexed { index, uuid ->
-                    val entry = CachedSkin(
-                        skin = PlayerSkin(value = "skin-$index", signature = "sig-$index"),
-                        updatedAtEpochMillis = (index + 1) * 1_000L
-                    )
-                    store.save(uuid, entry)
+                    store.save(uuid, cached("skin-$index", "sig-$index", (index + 1) * 1_000L))
                     Files.setLastModifiedTime(
                         tempDir.resolve("$uuid.skin").toPath(),
                         FileTime.fromMillis((index + 1) * 10_000L)
@@ -167,16 +161,10 @@ class FileSkinDiskStoreTest {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-overwrite").toFile()
             try {
-                val store = FileSkinDiskStore(tempDir)
+                val store = createStore(tempDir)
                 val uuid = UUID.randomUUID()
-                val initialEntry = CachedSkin(
-                    skin = PlayerSkin(value = "initial-value", signature = "initial-sig"),
-                    updatedAtEpochMillis = 1_000L
-                )
-                val updatedEntry = CachedSkin(
-                    skin = PlayerSkin(value = "updated-value", signature = null),
-                    updatedAtEpochMillis = 2_000L
-                )
+                val initialEntry = cached("initial-value", "initial-sig", 1_000L)
+                val updatedEntry = cached("updated-value", null, 2_000L)
 
                 store.save(uuid, initialEntry)
                 store.save(uuid, updatedEntry)
@@ -191,21 +179,15 @@ class FileSkinDiskStoreTest {
     }
 
     @Test
-    fun GIVEN_directory_deleted_after_initial_save_WHEN_saving_again_THEN_recreates_directory_and_succeeds(): TestResult {
+    fun GIVEN_deleted_directory_WHEN_saving_again_THEN_recreates_directory_and_succeeds(): TestResult {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-recovery").toFile()
             try {
-                val store = FileSkinDiskStore(tempDir)
+                val store = createStore(tempDir)
                 val uuid1 = UUID.randomUUID()
                 val uuid2 = UUID.randomUUID()
-                val entry1 = CachedSkin(
-                    skin = PlayerSkin(value = "first-value", signature = "first-sig"),
-                    updatedAtEpochMillis = 1_000L
-                )
-                val entry2 = CachedSkin(
-                    skin = PlayerSkin(value = "second-value", signature = "second-sig"),
-                    updatedAtEpochMillis = 2_000L
-                )
+                val entry1 = cached("first-value", "first-sig", 1_000L)
+                val entry2 = cached("second-value", "second-sig", 2_000L)
 
                 store.save(uuid1, entry1)
                 assertTrue(tempDir.deleteRecursively())
@@ -220,7 +202,31 @@ class FileSkinDiskStoreTest {
         }
     }
 
+    private fun createStore(directory: File): FileSkinDiskStore {
+        return FileSkinDiskStore(
+            directory = directory,
+            codec = SkinFileCodec(),
+            errorLogger = FakeSkinErrorLogger()
+        )
+    }
+
+    private fun cached(value: String, signature: String?, epochMillis: Long): CachedSkin {
+        return CachedSkin(
+            skin = PlayerSkin(value = value, signature = signature),
+            updatedAt = Instant.fromEpochMilliseconds(epochMillis)
+        )
+    }
+
+    private fun writeJoined(directory: File, fileName: String, separator: String, vararg lines: String) {
+        writeRawFile(directory, fileName, lines.joinToString(separator))
+    }
+
     private fun writeRawFile(directory: File, fileName: String, content: String) {
         Files.writeString(directory.resolve(fileName).toPath(), content, StandardCharsets.UTF_8)
+    }
+
+    private companion object {
+        const val CR: Char = '\r'
+        const val LF: Char = '\n'
     }
 }

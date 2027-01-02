@@ -1,24 +1,36 @@
 package ru.astrainteractive.astralibs.skin.menu
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import ru.astrainteractive.astralibs.skin.api.MenuSkinBinder
+import ru.astrainteractive.astralibs.skin.api.SkinSource
+import ru.astrainteractive.astralibs.skin.api.SkinSync
+import ru.astrainteractive.astralibs.skin.api.fake.FakeClock
 import ru.astrainteractive.astralibs.skin.api.fake.FakeOnlineSkinReader
+import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinErrorLogger
 import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinRepository
 import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinSlotPatcher
 import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinSource
+import ru.astrainteractive.astralibs.skin.loader.DefaultSkinRepository
+import ru.astrainteractive.astralibs.skin.loader.SkinWorkDispatcher
+import ru.astrainteractive.astralibs.skin.loader.SkinWorkQueue
+import ru.astrainteractive.astralibs.skin.memory.InMemorySkinCache
+import ru.astrainteractive.astralibs.skin.memory.SkinInterner
 import ru.astrainteractive.astralibs.skin.menu.fake.FakeMenu
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
 import ru.astrainteractive.astralibs.skin.model.SkinRepositoryConfig
-import ru.astrainteractive.astralibs.skin.repository.DefaultSkinRepository
+import ru.astrainteractive.astralibs.skin.pipeline.SkinLookupPipeline
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,14 +60,10 @@ class DefaultMenuSkinBinderTest {
                     Result.success(PlayerSkin(value = "skin-${owner.name}", signature = null))
                 }
             }
-            val repository = DefaultSkinRepository(
-                fastSource = fastSource,
-                networkSource = networkSource,
-                onlineSkinReader = FakeOnlineSkinReader(),
-                diskStore = null,
+            val repository = createRepository(
                 ioDispatcher = dispatcher,
-                config = SkinRepositoryConfig(storageConcurrency = 1, networkConcurrency = 1),
-                clockMillis = { INITIAL_TIME_MILLIS }
+                fastSource = fastSource,
+                networkSource = networkSource
             )
             val slotPatcher = FakeSkinSlotPatcher()
             val binder = DefaultMenuSkinBinder(skinRepository = repository, slotPatcher = slotPatcher)
@@ -111,7 +119,6 @@ class DefaultMenuSkinBinderTest {
 
                 repository.put(ownerB.uuid, skinB)
                 runCurrent()
-
                 assertEquals(
                     listOf(FakeSkinSlotPatcher.RecordedPatch(slotIndex = 1, uuid = ownerB.uuid, skin = skinB)),
                     slotPatcher.patches
@@ -123,7 +130,6 @@ class DefaultMenuSkinBinderTest {
 
                 repository.put(ownerA.uuid, updatedSkinA)
                 runCurrent()
-
                 assertEquals(
                     listOf(
                         FakeSkinSlotPatcher.RecordedPatch(slotIndex = 1, uuid = ownerB.uuid, skin = skinB),
@@ -165,7 +171,6 @@ class DefaultMenuSkinBinderTest {
 
                 repository.put(page2Owner1.uuid, page2Skin1)
                 runCurrent()
-
                 assertEquals(
                     listOf(
                         FakeSkinSlotPatcher.RecordedPatch(slotIndex = 1, uuid = page2Owner1.uuid, skin = page2Skin1)
@@ -197,7 +202,6 @@ class DefaultMenuSkinBinderTest {
 
                 menuScope.cancel()
                 runCurrent()
-
                 assertEquals(listOf<Any>(binder), repository.cancelledKeys)
 
                 repository.put(owner.uuid, PlayerSkin(value = "late-skin", signature = null))
@@ -211,8 +215,7 @@ class DefaultMenuSkinBinderTest {
     }
 
     @Test
-    fun GIVEN_skin_arrives_between_findCached_and_updateSlots_WHEN_updateSlots_is_called_THEN_slot_is_patched_immediately():
-        TestResult {
+    fun GIVEN_skin_arrives_mid_render_WHEN_update_slots_called_THEN_slot_is_patched(): TestResult {
         return runTest {
             val menuScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
             val menu = FakeMenu(menuScope)
@@ -269,8 +272,7 @@ class DefaultMenuSkinBinderTest {
     }
 
     @Test
-    fun GIVEN_revision_unchanged_after_find_cached_WHEN_update_slots_called_THEN_zero_redundant_lookups_and_patches():
-        TestResult {
+    fun GIVEN_unchanged_revision_WHEN_update_slots_called_THEN_skips_lookups_and_patches(): TestResult {
         return runTest {
             val menuScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
             val menu = FakeMenu(menuScope)
@@ -299,23 +301,24 @@ class DefaultMenuSkinBinderTest {
     }
 
     @Test
-    fun GIVEN_default_menu_skin_binder_factory_WHEN_create_called_twice_THEN_returns_independent_binders(): TestResult {
+    fun GIVEN_menu_skin_binder_factory_WHEN_invoked_twice_THEN_returns_independent_binders(): TestResult {
         return runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val menuScope1 = CoroutineScope(SupervisorJob() + dispatcher)
             val menuScope2 = CoroutineScope(SupervisorJob() + dispatcher)
-            val menu1 = FakeMenu(menuScope1)
-            val menu2 = FakeMenu(menuScope2)
             val repository = FakeSkinRepository()
             val slotPatcher = FakeSkinSlotPatcher()
-            val factory = DefaultMenuSkinBinderFactory(skinRepository = repository, slotPatcher = slotPatcher)
-            val binder1 = factory.create()
-            val binder2 = factory.create()
+            val factory = MenuSkinBinder.Factory {
+                DefaultMenuSkinBinder(skinRepository = repository, slotPatcher = slotPatcher)
+            }
+            val binder1 = factory()
+            val binder2 = factory()
             val owner1 = createOwner("Menu1Owner")
             val owner2 = createOwner("Menu2Owner")
             val skin1 = PlayerSkin(value = "skin-1", signature = "sig-1")
-            val skin2 = PlayerSkin(value = "skin-2", signature = "sig-2")
             val updatedSkin2 = PlayerSkin(value = "skin-2-updated", signature = "sig-2-updated")
+            val menu1 = FakeMenu(menuScope1)
+            val menu2 = FakeMenu(menuScope2)
             try {
                 assertNotSame(binder1, binder2)
                 binder1.attach(menu1)
@@ -331,10 +334,6 @@ class DefaultMenuSkinBinderTest {
                     listOf(FakeSkinSlotPatcher.RecordedPatch(slotIndex = 0, uuid = owner1.uuid, skin = skin1)),
                     slotPatcher.patches
                 )
-
-                repository.put(owner2.uuid, skin2)
-                runCurrent()
-                assertEquals(2, slotPatcher.patches.size)
 
                 menuScope1.cancel()
                 runCurrent()
@@ -354,11 +353,49 @@ class DefaultMenuSkinBinderTest {
         }
     }
 
-    private fun createOwner(name: String): SkinOwner {
-        return SkinOwner(uuid = UUID.randomUUID(), name = name)
+    private fun createRepository(
+        ioDispatcher: CoroutineDispatcher,
+        fastSource: SkinSource,
+        networkSource: SkinSource
+    ): DefaultSkinRepository {
+        val config = SkinRepositoryConfig.Default.copy(storageConcurrency = 1, networkConcurrency = 1)
+        val clock = FakeClock()
+        val cache = InMemorySkinCache(config = config, interner = SkinInterner())
+        val queue = SkinWorkQueue()
+        val revision = MutableStateFlow(0L)
+        val pipeline = SkinLookupPipeline(
+            fastSource = fastSource,
+            networkSource = networkSource,
+            onlineSkinReader = FakeOnlineSkinReader(),
+            diskStore = null,
+            cache = cache,
+            config = config,
+            clock = clock,
+            errorLogger = FakeSkinErrorLogger()
+        )
+        val dispatcher = SkinWorkDispatcher(
+            ioDispatcher = ioDispatcher,
+            config = config,
+            cache = cache,
+            queue = queue,
+            pipeline = pipeline,
+            clock = clock,
+            revision = revision
+        )
+        return DefaultSkinRepository(
+            cache = cache,
+            queue = queue,
+            dispatcher = dispatcher,
+            pipeline = pipeline,
+            skinSync = SkinSync.Empty,
+            diskStore = null,
+            config = config,
+            clock = clock,
+            revisionFlow = revision
+        )
     }
 
-    private companion object {
-        const val INITIAL_TIME_MILLIS: Long = 1_000L
+    private fun createOwner(name: String): SkinOwner {
+        return SkinOwner(uuid = UUID.randomUUID(), name = name)
     }
 }

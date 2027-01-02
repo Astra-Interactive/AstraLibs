@@ -1,4 +1,4 @@
-package ru.astrainteractive.astralibs.skin.storage
+package ru.astrainteractive.astralibs.skin.memory
 
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import kotlin.test.Test
