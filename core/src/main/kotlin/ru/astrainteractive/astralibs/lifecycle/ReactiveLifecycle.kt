@@ -11,9 +11,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
-import ru.astrainteractive.klibs.mikro.core.logging.Logger
-import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
 /**
  * [Lifecycle] that creates, enables, and disables an instance of [T] reactively as its trigger flow switches
@@ -22,7 +19,6 @@ import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 public class ReactiveLifecycle<T : Any> private constructor(
     private val factoryFlow: Flow<(() -> T)?>,
     private val scope: CoroutineScope,
-    private val logger: Logger,
     lifecycleSelector: (T) -> Lifecycle
 ) : Lifecycle {
     private val lifecycleScope: CoroutineScope = scope.coroutineContext.job
@@ -30,12 +26,7 @@ public class ReactiveLifecycle<T : Any> private constructor(
         .let(scope.coroutineContext::plus)
         .let(::CoroutineScope)
 
-    private val slot = ReactiveLifecycleSlot(
-        controller = SafeLifecycleController(
-            lifecycleSelector = lifecycleSelector,
-            logger = logger
-        )
-    )
+    private val slot = ReactiveLifecycleSlot(lifecycleSelector = lifecycleSelector)
 
     /** Currently active instance, or `null` when disabled. */
     public val activeState: StateFlow<T?> = slot.activeState
@@ -43,7 +34,6 @@ public class ReactiveLifecycle<T : Any> private constructor(
     public constructor(
         enabledFlow: Flow<Boolean>,
         scope: CoroutineScope,
-        logger: Logger = StubLogger,
         lifecycleSelector: (T) -> Lifecycle,
         factory: () -> T
     ) : this(
@@ -51,7 +41,6 @@ public class ReactiveLifecycle<T : Any> private constructor(
             .distinctUntilChanged()
             .map { enabled -> if (enabled) factory else null },
         scope = scope,
-        logger = logger,
         lifecycleSelector = lifecycleSelector
     )
 
@@ -71,13 +60,7 @@ public class ReactiveLifecycle<T : Any> private constructor(
     private fun updateActive(epoch: Long, factory: (() -> T)?) {
         slot.deactivate(epoch)
         if (factory == null || !slot.isEpochActive(epoch)) return
-        val instance = runCatching(factory)
-            .propagateCancellationException()
-            .getOrElse { t ->
-                logger.error(t) { "#updateActive failed to create instance" }
-                return
-            }
-        slot.activate(epoch, instance)
+        slot.activate(epoch, factory())
     }
 
     override fun onReload() {
@@ -100,7 +83,6 @@ public class ReactiveLifecycle<T : Any> private constructor(
     public fun <R : Any> derive(
         enabledFlow: Flow<Boolean>,
         scope: CoroutineScope = this.scope,
-        logger: Logger = this.logger,
         lifecycleSelector: (R) -> Lifecycle,
         factory: (T) -> R
     ): ReactiveLifecycle<R> {
@@ -112,7 +94,6 @@ public class ReactiveLifecycle<T : Any> private constructor(
         return ReactiveLifecycle(
             factoryFlow = derivedFactoryFlow,
             scope = scope,
-            logger = logger,
             lifecycleSelector = lifecycleSelector
         )
     }
