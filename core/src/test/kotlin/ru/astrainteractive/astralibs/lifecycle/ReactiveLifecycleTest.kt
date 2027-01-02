@@ -266,4 +266,50 @@ class ReactiveLifecycleTest {
         assertEquals(2, reactive.activeState.value?.id)
         assertContentEquals(listOf("enable:1", "enable:2"), events)
     }
+
+    @Test
+    fun GIVEN_running_lifecycle_WHEN_rapid_disable_and_reenable_THEN_new_epoch_stays_active_without_split_brain() =
+        runTest {
+            val events = mutableListOf<String>()
+            val enabledFlow = MutableStateFlow(true)
+            var nextId = 0
+            lateinit var reactive: ReactiveLifecycle<Lifecycle>
+            reactive = ReactiveLifecycle(
+                enabledFlow = enabledFlow,
+                scope = backgroundScope,
+                lifecycleSelector = { instance -> instance },
+                factory = {
+                    val id = ++nextId
+                    object : Lifecycle {
+                        override fun onEnable() {
+                            events.add("enable:$id")
+                            if (id == 1) {
+                                reactive.onDisable()
+                                reactive.onEnable()
+                            }
+                        }
+
+                        override fun onDisable() {
+                            events.add("disable:$id")
+                        }
+                    }
+                }
+            )
+
+            reactive.onEnable()
+            runCurrent()
+
+            assertEquals(2, nextId)
+            assertContentEquals(listOf("enable:1", "disable:1", "enable:2"), events)
+
+            enabledFlow.value = false
+            runCurrent()
+            assertNull(reactive.activeState.value)
+            assertContentEquals(listOf("enable:1", "disable:1", "enable:2", "disable:2"), events)
+
+            enabledFlow.value = true
+            runCurrent()
+            assertEquals(3, nextId)
+            assertContentEquals(listOf("enable:1", "disable:1", "enable:2", "disable:2", "enable:3"), events)
+        }
 }

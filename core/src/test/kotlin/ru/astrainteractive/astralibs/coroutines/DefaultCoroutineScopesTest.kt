@@ -84,6 +84,17 @@ class DefaultCoroutineScopesTest {
     }
 
     @Test
+    fun GIVEN_disabled_scopes_WHEN_main_scope_read_after_on_disable_THEN_returns_cancelled_scope() {
+        val dispatchers = TrackingDispatchers()
+        val scopes = DefaultCoroutineScopes(dispatchers = dispatchers)
+
+        scopes.onDisable()
+        val mainScope = scopes.mainScope
+
+        assertFalse(mainScope.isActive)
+    }
+
+    @Test
     fun GIVEN_max_io_parallelism_two_WHEN_launching_concurrent_tasks_THEN_concurrency_is_bounded() = runTest {
         val dispatchers = TrackingDispatchers(IO = Dispatchers.IO)
         val scopes = DefaultCoroutineScopes(dispatchers = dispatchers, maxIoParallelism = 2)

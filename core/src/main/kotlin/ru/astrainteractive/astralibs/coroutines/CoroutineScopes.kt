@@ -8,6 +8,7 @@ import ru.astrainteractive.astralibs.lifecycle.Lifecycle
 import ru.astrainteractive.klibs.mikro.core.dispatchers.KotlinDispatchers
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lifecycle-bound coroutine scopes for IO, main-thread, and unconfined work. */
 public interface CoroutineScopes : Lifecycle {
@@ -31,14 +32,20 @@ public class DefaultCoroutineScopes(
         require(maxIoParallelism > 0) { "maxIoParallelism must be positive, got $maxIoParallelism" }
     }
 
+    private val isDisabled = AtomicBoolean(false)
+
     private val exceptionHandler: CoroutineExceptionHandler = CoroutineExceptionHandler { _, t ->
         logger.error(t) { "#DefaultCoroutineScopes uncaught coroutine exception" }
     }
 
     private val mainScopeLazy: Lazy<CoroutineScope> = lazy {
-        CoroutineScope(
+        val scope = CoroutineScope(
             dispatchers.Main + SupervisorJob() + exceptionHandler + CoroutineTimings()
         )
+        if (isDisabled.get()) {
+            scope.cancel()
+        }
+        scope
     }
 
     override val ioScope: CoroutineScope = CoroutineScope(
@@ -49,13 +56,20 @@ public class DefaultCoroutineScopes(
     )
 
     override val mainScope: CoroutineScope
-        get() = mainScopeLazy.value
+        get() {
+            val scope = mainScopeLazy.value
+            if (isDisabled.get()) {
+                scope.cancel()
+            }
+            return scope
+        }
 
     override val unconfinedScope: CoroutineScope = CoroutineScope(
         dispatchers.Unconfined + SupervisorJob() + exceptionHandler + CoroutineTimings()
     )
 
     override fun onDisable() {
+        isDisabled.set(true)
         unconfinedScope.cancel()
         if (mainScopeLazy.isInitialized()) {
             mainScopeLazy.value.cancel()

@@ -90,19 +90,21 @@ class SuspendKrateOfTest {
     }
 
     @Test
-    fun GIVEN_polymorphic_sealed_interface_WHEN_saved_and_loaded_with_default_yaml_format_THEN_round_trips() = runTest {
-        val file = File(newTempDir(), "reward.yml")
-        val expected: Reward = Reward.Item(material = "DIAMOND", count = 3)
-        val krate = format.suspendKrateOf<Reward>(
-            file = file,
-            factory = ValueFactory { Reward.Coins(amount = 10) },
-            ioDispatcher = Dispatchers.IO
-        )
+    fun GIVEN_polymorphic_sealed_interface_WHEN_saved_and_loaded_with_property_polymorphism_THEN_round_trips() =
+        runTest {
+            val file = File(newTempDir(), "reward.yml")
+            val propertyFormat = YamlStringFormat.withPropertyPolymorphism()
+            val expected: Reward = Reward.Item(material = "DIAMOND", count = 3)
+            val krate = propertyFormat.suspendKrateOf<Reward>(
+                file = file,
+                factory = ValueFactory { Reward.Coins(amount = 10) },
+                ioDispatcher = Dispatchers.IO
+            )
 
-        krate.save(Result.success(expected))
-        val loaded = krate.getValue().getOrThrow()
+            krate.save(Result.success(expected))
+            val loaded = krate.getValue().getOrThrow()
 
-        assertEquals(expected, loaded)
-        assertTrue(file.readText().contains("type:"))
-    }
+            assertEquals(expected, loaded)
+            assertTrue(file.readText().contains("type:"))
+        }
 }

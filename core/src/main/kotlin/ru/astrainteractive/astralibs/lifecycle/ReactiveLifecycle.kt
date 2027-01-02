@@ -14,6 +14,7 @@ import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationExce
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -27,8 +28,10 @@ public class ReactiveLifecycle<T : Any> private constructor(
     private val lifecycleSelector: (T) -> Lifecycle,
     private val instanceFactory: (Any) -> T
 ) : Lifecycle {
+    private val stateLock = Any()
     private val isRunning = AtomicBoolean(false)
-    private val activeRef = AtomicReference<T?>(null)
+    private val generation = AtomicLong(0L)
+    private val activeRef = AtomicReference<ActiveEntry<T>?>(null)
     private val collectorJob = AtomicReference<Job?>(null)
     private val _activeEntry = MutableStateFlow<ActiveEntry<T>?>(null)
     private val _activeState = MutableStateFlow<T?>(null)
@@ -51,35 +54,50 @@ public class ReactiveLifecycle<T : Any> private constructor(
     )
 
     override fun onEnable() {
-        if (!isRunning.compareAndSet(false, true)) return
+        val epoch = synchronized(stateLock) {
+            if (!isRunning.compareAndSet(false, true)) return
+            generation.incrementAndGet()
+        }
         val job = scope.launch {
             triggerFlow
                 .distinctUntilChanged { old, new -> old === new }
                 .collect { trigger ->
+                    if (!isActiveEpoch(epoch)) return@collect
                     if (trigger != null) {
-                        activate(trigger)
+                        activate(trigger, epoch)
                     } else {
-                        deactivateCurrent()
+                        deactivateForEpoch(epoch)
                     }
                 }
         }
-        collectorJob.getAndSet(job)?.cancel()
-        if (!isRunning.get()) {
-            collectorJob.getAndSet(null)?.cancel()
-            job.cancel()
-            deactivateCurrent()
+        val previousJob = synchronized(stateLock) {
+            if (!isActiveEpoch(epoch)) {
+                job.cancel()
+                return
+            }
+            collectorJob.getAndSet(job)
         }
+        previousJob?.cancel()
     }
 
     override fun onReload() {
-        val current = activeRef.get() ?: return
+        val current = activeRef.get()?.instance ?: return
         lifecycleSelector(current).onReload()
     }
 
     override fun onDisable() {
-        isRunning.set(false)
-        collectorJob.getAndSet(null)?.cancel()
-        deactivateCurrent()
+        val previousJob: Job?
+        val current: T?
+        synchronized(stateLock) {
+            isRunning.set(false)
+            generation.incrementAndGet()
+            previousJob = collectorJob.getAndSet(null)
+            current = clearActiveLocked()
+        }
+        previousJob?.cancel()
+        if (current != null) {
+            disableInstance(current)
+        }
     }
 
     /**
@@ -110,42 +128,58 @@ public class ReactiveLifecycle<T : Any> private constructor(
         )
     }
 
-    private fun activate(trigger: Any) {
-        deactivateCurrent()
-        if (!isRunning.get()) return
+    private fun isActiveEpoch(epoch: Long): Boolean {
+        return isRunning.get() && generation.get() == epoch
+    }
+
+    private fun activate(trigger: Any, epoch: Long) {
+        deactivateForEpoch(epoch)
+        if (!isActiveEpoch(epoch)) return
         val instance = runCatching { instanceFactory(trigger) }
             .propagateCancellationException()
             .getOrElse { t ->
                 logger.error(t) { "#activate failed to create instance" }
                 return
             }
-        if (!isRunning.get()) return
+        if (!isActiveEpoch(epoch)) return
         runCatching { lifecycleSelector(instance).onEnable() }
             .propagateCancellationException()
             .onFailure { t ->
                 logger.error(t) { "#activate failed to enable ${instance::class.simpleName}" }
                 return
             }
-        if (!isRunning.get()) {
-            disableInstance(instance)
-            return
+        val entry = ActiveEntry(epoch, instance)
+        val published = synchronized(stateLock) {
+            if (!isActiveEpoch(epoch)) {
+                false
+            } else {
+                activeRef.set(entry)
+                _activeEntry.value = entry
+                _activeState.value = instance
+                true
+            }
         }
-        val entry = ActiveEntry(instance)
-        activeRef.set(instance)
-        _activeEntry.value = entry
-        _activeState.value = instance
-        if (!isRunning.get()) {
-            deactivateCurrent()
-            _activeEntry.compareAndSet(entry, null)
-            _activeState.compareAndSet(instance, null)
+        if (!published) {
+            disableInstance(instance)
         }
     }
 
-    private fun deactivateCurrent() {
-        val current = activeRef.getAndSet(null) ?: return
+    private fun deactivateForEpoch(epoch: Long) {
+        val current = synchronized(stateLock) {
+            val existing = activeRef.get() ?: return
+            if (existing.epoch != epoch) return
+            clearActiveLocked()
+        }
+        if (current != null) {
+            disableInstance(current)
+        }
+    }
+
+    private fun clearActiveLocked(): T? {
+        val current = activeRef.getAndSet(null) ?: return null
         _activeEntry.value = null
         _activeState.value = null
-        disableInstance(current)
+        return current.instance
     }
 
     private fun disableInstance(instance: T) {
@@ -156,5 +190,5 @@ public class ReactiveLifecycle<T : Any> private constructor(
             }
     }
 
-    private class ActiveEntry<out T : Any>(val instance: T)
+    private class ActiveEntry<out T : Any>(val epoch: Long, val instance: T)
 }
