@@ -7,11 +7,17 @@ import kotlin.test.assertTrue
 
 class PlaceholderExpansionExtTest {
     private class RecordingExpansionFacade(
-        private var registered: Boolean = false
+        private var registered: Boolean = false,
+        private val isPapiAvailable: () -> Boolean = { true }
     ) : PlaceholderExpansionFacade {
         val calls = mutableListOf<String>()
 
-        override fun isRegistered(): Boolean = registered
+        override fun isRegistered(): Boolean {
+            if (!isPapiAvailable()) {
+                throw NullPointerException("PlaceholderAPIPlugin.getInstance() is null")
+            }
+            return registered
+        }
 
         override fun register(): Boolean {
             calls += "register"
@@ -20,6 +26,9 @@ class PlaceholderExpansionExtTest {
         }
 
         override fun unregister(): Boolean {
+            if (!isPapiAvailable()) {
+                throw NullPointerException("PlaceholderAPIPlugin.getInstance() is null")
+            }
             calls += "unregister"
             registered = false
             return true
@@ -28,13 +37,12 @@ class PlaceholderExpansionExtTest {
 
     @Test
     fun GIVEN_papi_disabled_WHEN_onEnable_called_THEN_does_not_register() {
-        val facade = RecordingExpansionFacade()
+        val facade = RecordingExpansionFacade(isPapiAvailable = { false })
         val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { false })
 
         lifecycle.onEnable()
 
         assertEquals(emptyList(), facade.calls)
-        assertFalse(facade.isRegistered())
     }
 
     @Test
@@ -60,17 +68,29 @@ class PlaceholderExpansionExtTest {
     }
 
     @Test
-    fun GIVEN_registered_and_papi_disabled_WHEN_onReload_called_THEN_unregisters_without_reregistering() {
+    fun GIVEN_papi_disabled_and_isRegistered_throws_npe_WHEN_onReload_called_THEN_skips_without_throwing() {
         var papiEnabled = true
-        val facade = RecordingExpansionFacade()
+        val facade = RecordingExpansionFacade(isPapiAvailable = { papiEnabled })
         val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { papiEnabled })
 
         lifecycle.onEnable()
         papiEnabled = false
         lifecycle.onReload()
 
-        assertEquals(listOf("register", "unregister"), facade.calls)
-        assertFalse(facade.isRegistered())
+        assertEquals(listOf("register"), facade.calls)
+    }
+
+    @Test
+    fun GIVEN_papi_disabled_and_isRegistered_throws_npe_WHEN_onDisable_called_THEN_skips_without_throwing() {
+        var papiEnabled = true
+        val facade = RecordingExpansionFacade(isPapiAvailable = { papiEnabled })
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { papiEnabled })
+
+        lifecycle.onEnable()
+        papiEnabled = false
+        lifecycle.onDisable()
+
+        assertEquals(listOf("register"), facade.calls)
     }
 
     @Test

@@ -4,8 +4,8 @@ import org.bukkit.plugin.PluginManager
 import ru.astrainteractive.astralibs.lifecycle.Lifecycle
 
 /**
- * Adapts this [PlaceholderExpansionFacade] into a [Lifecycle] that registers on enable/reload only while
- * [isPlaceholderApiEnabled] returns `true` and unregisters on disable or when PlaceholderAPI becomes unavailable.
+ * Adapts this [PlaceholderExpansionFacade] into a [Lifecycle] that registers on enable/reload and unregisters on
+ * disable only while [isPlaceholderApiEnabled] returns `true`.
  */
 public fun PlaceholderExpansionFacade.asLifecycle(
     isPlaceholderApiEnabled: () -> Boolean
@@ -14,15 +14,13 @@ public fun PlaceholderExpansionFacade.asLifecycle(
         if (isPlaceholderApiEnabled()) register()
     },
     onReload = {
-        if (!isPlaceholderApiEnabled()) {
-            if (isRegistered()) unregister()
-        } else {
+        if (isPlaceholderApiEnabled()) {
             if (isRegistered()) unregister()
             register()
         }
     },
     onDisable = {
-        if (isRegistered()) unregister()
+        if (isPlaceholderApiEnabled() && isRegistered()) unregister()
     }
 )
 

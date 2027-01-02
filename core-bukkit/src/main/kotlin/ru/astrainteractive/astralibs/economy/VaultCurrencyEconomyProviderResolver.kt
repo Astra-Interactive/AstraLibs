@@ -14,10 +14,18 @@ public class VaultCurrencyEconomyProviderResolver(
     private val logger: Logger = StubLogger
 ) : CurrencyEconomyProviderResolver {
     override fun findByCurrencyId(currencyId: CurrencyId): EconomyFacade? {
-        val provider = plugin.server.servicesManager
-            .getRegistrations(Economy::class.java)
-            .mapNotNull { registration -> registration.provider }
-            .firstOrNull { economy -> economy.currencyNameSingular() == currencyId.value }
+        if (!plugin.server.pluginManager.isPluginEnabled(VAULT_PLUGIN_NAME)) {
+            return null
+        }
+        val provider = runCatching {
+            plugin.server.servicesManager
+                .getRegistrations(Economy::class.java)
+                .mapNotNull { registration -> registration.provider }
+                .firstOrNull { economy -> economy.currencyNameSingular() == currencyId.value }
+        }.getOrElse { t ->
+            logger.error(t) { "#findByCurrencyId failed to resolve Vault economy for '${currencyId.value}'" }
+            return null
+        }
         if (provider == null) {
             logger.warn { "#findByCurrencyId could not find economy provider for currency '${currencyId.value}'" }
             return null
@@ -26,8 +34,10 @@ public class VaultCurrencyEconomyProviderResolver(
     }
 
     override fun findDefault(): EconomyFacade? {
-        val vaultFacade = runCatching { VaultEconomyFacade(plugin) }.getOrNull()
-        if (vaultFacade != null) return vaultFacade
+        if (plugin.server.pluginManager.isPluginEnabled(VAULT_PLUGIN_NAME)) {
+            val vaultFacade = runCatching { VaultEconomyFacade(plugin) }.getOrNull()
+            if (vaultFacade != null) return vaultFacade
+        }
         if (plugin.server.pluginManager.isPluginEnabled(ESSENTIALS_PLUGIN_NAME)) {
             return EssentialsEconomyFacade
         }
@@ -35,6 +45,7 @@ public class VaultCurrencyEconomyProviderResolver(
     }
 
     private companion object {
+        const val VAULT_PLUGIN_NAME = "Vault"
         const val ESSENTIALS_PLUGIN_NAME = "Essentials"
     }
 }
