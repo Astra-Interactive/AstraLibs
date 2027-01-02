@@ -15,7 +15,6 @@ kotlin {
 dependencies {
     compileOnly(libs.klibs.mikro.core)
     compileOnly(libs.kotlin.coroutines.core)
-    compileOnly(libs.kotlin.serialization.json)
     compileOnly(libs.minecraft.paper.api)
 
     compileOnly(projects.core)
@@ -24,8 +23,6 @@ dependencies {
     testImplementation(libs.klibs.mikro.core)
     testImplementation(libs.kotlin.coroutines.core)
     testImplementation(libs.kotlin.coroutines.test)
-    testImplementation(libs.kotlin.serialization.json)
-    testImplementation(libs.kotlin.serialization.kaml)
     testImplementation(libs.minecraft.paper.api)
     testImplementation(libs.tests.kotlin.test)
     testImplementation(libs.tests.mockito)
