@@ -4,5 +4,5 @@ import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
 
 public fun interface SkinSource {
-    public suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?>
+    public suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin>
 }

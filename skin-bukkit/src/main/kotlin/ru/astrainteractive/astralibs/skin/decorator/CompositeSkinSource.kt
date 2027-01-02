@@ -3,22 +3,19 @@ package ru.astrainteractive.astralibs.skin.decorator
 import ru.astrainteractive.astralibs.skin.api.SkinSource
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
+import ru.astrainteractive.astralibs.skin.model.SkinSourcesEmptyError
 
 internal class CompositeSkinSource(
     private val sources: List<SkinSource>
 ) : SkinSource {
-    override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?> {
-        val errors = mutableListOf<Throwable>()
-        sources.forEach { source ->
-            val result = source.loadSkin(owner)
-            val t = result.exceptionOrNull()
-            if (t != null) {
-                errors.add(t)
-                return@forEach
+    override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin> {
+        return sources
+            .map { source ->
+                val result = source.loadSkin(owner)
+                if (result.isSuccess) return result
+                result
             }
-            val skin = result.getOrNull() ?: return@forEach
-            return Result.success(skin)
-        }
-        return errors.lastOrNull()?.let(Result.Companion::failure) ?: Result.success(null)
+            .lastOrNull()
+            ?: Result.failure(SkinSourcesEmptyError())
     }
 }
