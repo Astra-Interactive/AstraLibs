@@ -30,7 +30,7 @@ public class FakeEconomyFacade(
     }
 
     override suspend fun takeMoney(uuid: UUID, amount: Double): Boolean {
-        if (shouldFailTransactions || amount < 0.0 || amount.isNaN()) return false
+        if (shouldFailTransactions || amount < 0.0 || !amount.isFinite()) return false
         val current = balances[uuid] ?: return false
         if (current < amount) return false
         balances[uuid] = current - amount
@@ -38,7 +38,7 @@ public class FakeEconomyFacade(
     }
 
     override suspend fun addMoney(uuid: UUID, amount: Double): Boolean {
-        if (shouldFailTransactions || amount < 0.0 || amount.isNaN()) return false
+        if (shouldFailTransactions || amount < 0.0 || !amount.isFinite()) return false
         val current = balances[uuid] ?: 0.0
         balances[uuid] = current + amount
         return true
