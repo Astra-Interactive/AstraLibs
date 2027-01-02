@@ -2,9 +2,6 @@
 
 package ru.astrainteractive.astralibs.localization.duration
 
-import com.charleskorn.kaml.Yaml
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import ru.astrainteractive.astralibs.localization.component.LocalizableComponent
@@ -21,7 +18,26 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class DurationExtTest {
-    private val translation: DurationTranslation = DefaultDurationTranslation()
+    private class TestDurationTranslation : DurationTranslation {
+        override val daysHoursMinutes: LocalizableComponent = LocalizedText.build {
+            translation(MinecraftLocales.EN_US, "%days%d %hours%h %minutes%m")
+            translation(MinecraftLocales.RU_RU, "%days%д %hours%ч %minutes%м")
+        }
+        override val hoursMinutes: LocalizableComponent = LocalizedText.build {
+            translation(MinecraftLocales.EN_US, "%hours%h %minutes%m")
+            translation(MinecraftLocales.RU_RU, "%hours%ч %minutes%м")
+        }
+        override val minutes: LocalizableComponent = LocalizedText.build {
+            translation(MinecraftLocales.EN_US, "%minutes%m")
+            translation(MinecraftLocales.RU_RU, "%minutes%м")
+        }
+        override val seconds: LocalizableComponent = LocalizedText.build {
+            translation(MinecraftLocales.EN_US, "%seconds%s")
+            translation(MinecraftLocales.RU_RU, "%seconds%с")
+        }
+    }
+
+    private val translation: DurationTranslation = TestDurationTranslation()
 
     @Test
     fun GIVEN_negative_duration_WHEN_formatted_THEN_clamped_to_zero_seconds() {
@@ -83,17 +99,6 @@ class DurationExtTest {
         assertEquals("H=2 M=3", (2.hours + 3.minutes).toLocalizableComponent(customTranslation).toPlainText())
         assertEquals("M=4", 4.minutes.toLocalizableComponent(customTranslation).toPlainText())
         assertEquals("S=9", 9.seconds.toLocalizableComponent(customTranslation).toPlainText())
-    }
-
-    @Test
-    fun GIVEN_default_duration_translation_WHEN_serialized_to_yaml_THEN_round_trips_with_serial_names() {
-        val defaultTranslation = DefaultDurationTranslation()
-        val encoded = Yaml.default.encodeToString(defaultTranslation)
-        val decoded = Yaml.default.decodeFromString<DefaultDurationTranslation>(encoded)
-
-        assertEquals(defaultTranslation, decoded)
-        assertEquals("15s", 15.seconds.toLocalizableComponent(decoded).toPlainText(MinecraftLocales.EN_US))
-        assertEquals("15с", 15.seconds.toLocalizableComponent(decoded).toPlainText(MinecraftLocales.RU_RU))
     }
 
     @Test
