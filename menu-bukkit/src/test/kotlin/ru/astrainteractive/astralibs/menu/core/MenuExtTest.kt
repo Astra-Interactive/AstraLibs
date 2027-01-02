@@ -34,7 +34,9 @@ class MenuExtTest {
     @Test
     fun GIVEN_bound_paginator_WHEN_initial_value_only_THEN_render_not_called(): TestResult = runTest {
         val mainDispatcher = StandardTestDispatcher(testScheduler)
-        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val menuScope = SupervisorJob()
+            .plus(mainDispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = menuScope)
         val paginator = DefaultPaginator(page = 0, maxItems = 20, maxItemsPerPage = 5)
 
@@ -48,7 +50,9 @@ class MenuExtTest {
     @Test
     fun GIVEN_bound_paginator_WHEN_page_changes_THEN_renders_on_main_dispatcher(): TestResult = runTest {
         val mainDispatcher = StandardTestDispatcher(testScheduler)
-        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val menuScope = SupervisorJob()
+            .plus(mainDispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = menuScope)
         val paginator = DefaultPaginator(page = 0, maxItems = 20, maxItemsPerPage = 5)
 
@@ -69,7 +73,9 @@ class MenuExtTest {
     @Test
     fun GIVEN_bound_paginator_WHEN_menu_scope_cancelled_THEN_further_changes_do_not_render(): TestResult = runTest {
         val mainDispatcher = StandardTestDispatcher(testScheduler)
-        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val menuScope = SupervisorJob()
+            .plus(mainDispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = menuScope)
         val paginator = DefaultPaginator(page = 0, maxItems = 20, maxItemsPerPage = 5)
 
@@ -91,7 +97,9 @@ class MenuExtTest {
     fun GIVEN_bound_state_WHEN_emitted_THEN_invokes_on_each_state_and_render_on_main_dispatcher(): TestResult =
         runTest {
             val mainDispatcher = StandardTestDispatcher(testScheduler)
-            val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+            val menuScope = SupervisorJob()
+                .plus(mainDispatcher)
+                .let(::CoroutineScope)
             val menu = TestMenu(menuScope = menuScope)
             val stateFlow = MutableStateFlow(0)
             val observed = mutableListOf<Int>()
@@ -120,7 +128,9 @@ class MenuExtTest {
     @Test
     fun GIVEN_bound_state_WHEN_menu_scope_cancelled_THEN_stops_observing_and_rendering(): TestResult = runTest {
         val mainDispatcher = StandardTestDispatcher(testScheduler)
-        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val menuScope = SupervisorJob()
+            .plus(mainDispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = menuScope)
         val stateFlow = MutableStateFlow("init")
         val observed = mutableListOf<String>()
@@ -208,7 +218,9 @@ class MenuExtTest {
         val bukkitPlayer = mock(Player::class.java)
         `when`(bukkitPlayer.isOnline).thenReturn(true)
         val onlinePlayer = BukkitOnlineKPlayer(bukkitPlayer)
-        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val menuScope = SupervisorJob()
+            .plus(mainDispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = menuScope)
         val logger = FakeLogger()
 

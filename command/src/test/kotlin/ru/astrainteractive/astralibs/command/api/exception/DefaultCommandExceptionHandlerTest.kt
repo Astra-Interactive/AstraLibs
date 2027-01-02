@@ -267,7 +267,9 @@ class DefaultCommandExceptionHandlerTest {
             )
             val failure = RuntimeException("coroutine boom")
             val ctx = createContext("async_cmd")
-            val scope = CoroutineScope(SupervisorJob() + handler.coroutineExceptionHandler(ctx))
+            val scope = SupervisorJob()
+                .plus(handler.coroutineExceptionHandler(ctx))
+                .let(::CoroutineScope)
 
             try {
                 scope.launch { throw failure }.join()

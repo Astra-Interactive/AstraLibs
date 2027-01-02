@@ -42,7 +42,9 @@ class GuiLoadingIndicatorTest {
     @Test
     fun GIVEN_non_positive_frame_delay_WHEN_created_THEN_logs_warning_and_does_not_throw(): TestResult = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val menuScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val menuScope = SupervisorJob()
+            .plus(dispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = menuScope)
         val zeroLogger = FakeLogger()
         val negativeLogger = FakeLogger()
@@ -72,7 +74,9 @@ class GuiLoadingIndicatorTest {
     @Test
     fun GIVEN_active_indicator_WHEN_stop_called_THEN_cancels_child_coroutines(): TestResult = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val parentScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val parentScope = SupervisorJob()
+            .plus(dispatcher)
+            .let(::CoroutineScope)
         val menu = TestMenu(menuScope = parentScope)
         val indicator = GuiLoadingIndicator(
             menu = menu,
@@ -103,7 +107,9 @@ class GuiLoadingIndicatorTest {
     fun GIVEN_active_indicator_WHEN_parent_scope_cancelled_THEN_cancels_animation_scope_and_children(): TestResult =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val parentScope = CoroutineScope(SupervisorJob() + dispatcher)
+            val parentScope = SupervisorJob()
+                .plus(dispatcher)
+                .let(::CoroutineScope)
             val menu = TestMenu(menuScope = parentScope)
             val indicator = GuiLoadingIndicator(
                 menu = menu,
