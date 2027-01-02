@@ -17,6 +17,7 @@ import ru.astrainteractive.astralibs.testing.economy.FakeEconomyFacade
 import ru.astrainteractive.astralibs.testing.permission.FakeKPermissible
 import ru.astrainteractive.astralibs.testing.player.FakeOnlineKPlayer
 import ru.astrainteractive.astralibs.testing.server.FakePlatformServer
+import ru.astrainteractive.astralibs.testing.server.FakePluginStatusProvider
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -211,5 +212,19 @@ class TestFixturesTest {
         dispatcher.execute("fail", Any())
 
         assertEquals("Sender resolution is not configured", capturedError?.message)
+    }
+
+    @Test
+    fun GIVEN_fake_plugin_status_provider_WHEN_initialized_and_toggled_THEN_reports_enabled_state() {
+        val provider = FakePluginStatusProvider(enabledPlugins = listOf("Vault"))
+
+        assertTrue(provider.isPluginEnabled("Vault"))
+        assertFalse(provider.isPluginEnabled("PlaceholderAPI"))
+
+        provider.setEnabled("PlaceholderAPI", true)
+        assertTrue(provider.isPluginEnabled("PlaceholderAPI"))
+
+        provider.setEnabled("Vault", false)
+        assertFalse(provider.isPluginEnabled("Vault"))
     }
 }
