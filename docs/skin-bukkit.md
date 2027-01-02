@@ -14,38 +14,41 @@ dependencies {
 Add `SkinsRestorer` to the `softdepend` list of the plugin. The module expects the plugin to bring `mikro-core`,
 `kotlinx-coroutines-core`, `core`, and `menu-bukkit` (when using `MenuSkinBinder`).
 
-## SkinRepository (Recommended)
+## BukkitSkinModule & SkinRepository (Recommended)
 
-Keep one `SkinRepository` for the whole plugin so menus share memory cache, priority queues, single-flight lookups,
-and live event sync (`PlayerJoinEvent` and SkinsRestorer `SkinApplyEvent`).
+Keep one `BukkitSkinModule` for the whole plugin so menus share the `SkinRepository`, memory cache, priority queues,
+single-flight lookups, and live event sync (`PlayerJoinEvent` and SkinsRestorer `SkinApplyEvent`).
 
 ```kotlin
-val skinRepositoryFactory: SkinRepository.Factory = BukkitSkinRepositoryFactory(
+val skinModule = BukkitSkinModule(
     plugin = plugin,
-    ioDispatcher = dispatchers.IO
+    ioDispatcher = dispatchers.IO,
+    config = SkinRepositoryConfig.Default
 )
-val skinRepository: SkinRepository = skinRepositoryFactory.create(SkinRepositoryConfig())
+val skinRepository: SkinRepository = skinModule.skinRepository
+val menuSkinBinderFactory: MenuSkinBinder.Factory = skinModule.menuSkinBinderFactory
 ```
 
-Wire `skinRepository.lifecycle` into plugin startup and shutdown:
+Wire `skinModule.lifecycle` into plugin startup and shutdown:
 
 ```kotlin
 override fun onEnable() {
-    skinRepository.lifecycle.onEnable()
+    skinModule.lifecycle.onEnable()
 }
 
 override fun onDisable() {
-    skinRepository.lifecycle.onDisable()
+    skinModule.lifecycle.onDisable()
 }
 ```
 
 ### Shared Multi-Plugin Disk Cache
 
-`BukkitSkinRepositoryFactory` stores skins as per-UUID `.skin` files in `plugins/AstraLibs/skin-cache` via
+`BukkitSkinModule` stores skins as per-UUID `.skin` files in `plugins/AstraLibs/skin-cache` via
 `resolveSharedSkinCacheDirectory(plugin)` and `FileSkinDiskStore`. Multiple Astra-Interactive plugins on the same server
-share this cache safely via atomic temp-file renames without `FileChannel.lock()`.
+share this cache safely via atomic temp-file renames without `FileChannel.lock()`. Custom disk stores implement
+`SkinDiskStore` with `CachedSkin(skin, updatedAt: Instant)`.
 
-Defaults in `SkinRepositoryConfig`:
+Defaults in `SkinRepositoryConfig.Default`:
 - `maxMemoryEntries = 1000` (bounded in-memory cache with 10% batch eviction and weak skin interning)
 - `maxDiskEntries = 5000` (pruned asynchronously on `lifecycle.onEnable()`)
 - `diskWriteThrottle = 5.minutes` (throttles redundant disk rewrites of unchanged skins)
@@ -61,7 +64,7 @@ file into memory at startup.
    preserved on miss or error.
 3. **L2 (Shared disk cache)**: O(1) per-UUID `.skin` file lookup on storage workers (`storageConcurrency = 3`).
 4. **Phase 1 (Fast DB-only)**: `SkinsRestorerStoredSkinSource` reads stored SkinsRestorer database entries with zero
-   Mojang HTTP requests.
+   Mojang HTTP requests (guarded lazily through `PluginStatusProvider`).
 5. **Phase 2 (Network)**: `SkinsRestorerPlayerSkinSource` and `MinecraftMojangSkinSource` run on dedicated network
    workers (`networkConcurrency = 1`) with priority given to the newest open menu page.
 
@@ -74,20 +77,16 @@ priority than open menus:
 skinRepository.warmUp(owners)
 ```
 
-### Menu Integration (`DefaultMenuSkinBinderFactory`)
+### Menu Integration (`MenuSkinBinder.Factory`)
 
 `DefaultMenuSkinBinder` renders cached skins immediately and patches only changed `PLAYER_HEAD` slots in place as
 background lookups finish, without re-rendering the entire inventory:
 
 ```kotlin
-val menuSkinBinderFactory: MenuSkinBinder.Factory = DefaultMenuSkinBinderFactory(
-    skinRepository = skinRepository
-)
-
 class MyMenu(
     menuSkinBinderFactory: MenuSkinBinder.Factory
 ) : Menu() {
-    private val skinBinder: MenuSkinBinder = menuSkinBinderFactory.create()
+    private val skinBinder: MenuSkinBinder = menuSkinBinderFactory.invoke()
 
     override fun onInventoryOpenEvent(e: InventoryOpenEvent) {
         skinBinder.attach(this)
