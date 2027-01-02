@@ -1,10 +1,11 @@
 package ru.astrainteractive.astralibs.menu.slot
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,46 +14,56 @@ import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
 import ru.astrainteractive.astralibs.menu.core.Menu
 import ru.astrainteractive.astralibs.menu.core.setInventorySlot
+import ru.astrainteractive.klibs.mikro.core.logging.Logger
+import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Animated border loading indicator for a [Menu].
  *
- * Calls [display] and [stop] safely under a [Mutex]; cancelling the passed [CoroutineScope]
- * (typically [Menu.menuScope]) automatically stops the animation.
+ * Calls [display] and [stop] safely under a [Mutex]; cancelling [parentScope]
+ * (by default [Menu.menuScope]) automatically stops the animation.
  */
 public class GuiLoadingIndicator(
     private val menu: Menu,
-    private val titleProvider: () -> Component,
+    private val titleProvider: LoadingTitleProvider,
     private val slotIndices: List<Int> = DEFAULT_BORDER_SLOTS,
     private val materials: List<Material> = DEFAULT_MATERIALS,
-    private val frameDelay: Duration = DEFAULT_FRAME_DELAY
+    frameDelay: Duration = DEFAULT_FRAME_DELAY,
+    private val parentScope: CoroutineScope = menu.menuScope,
+    private val logger: Logger = StubLogger
 ) {
-    init {
-        require(frameDelay > Duration.ZERO) { "frameDelay must be positive, got $frameDelay" }
+    private val mutex = Mutex()
+    private val animationScope: CoroutineScope = parentScope.coroutineContext.job
+        .let(::SupervisorJob)
+        .let(parentScope.coroutineContext::plus)
+        .let(::CoroutineScope)
+    private val effectiveFrameDelay: Duration = if (frameDelay > Duration.ZERO) {
+        frameDelay
+    } else {
+        logger.warn {
+            "#GuiLoadingIndicator invalid frameDelay=$frameDelay, falling back to $DEFAULT_FRAME_DELAY"
+        }
+        DEFAULT_FRAME_DELAY
     }
 
-    private val mutex = Mutex()
-    private var animationJob: Job? = null
-
     /**
-     * Starts the animation in [scope], stopping any previous run first.
+     * Starts the animation in [animationScope], stopping any previous run first.
      * Invokes [titleProvider] on start so locale changes take effect on re-display.
      */
-    public suspend fun display(scope: CoroutineScope) {
+    public suspend fun display() {
         mutex.withLock {
-            animationJob?.cancelAndJoin()
-            animationJob = null
+            cancelAndJoinChildren()
             if (slotIndices.isEmpty() || materials.isEmpty()) return
-            val title = titleProvider()
+            val title = titleProvider.provide()
             val frames = materials.indices.map { step -> buildFrameSlots(step, title) }
-            animationJob = scope.launch {
+            animationScope.launch {
                 var step = 0
                 while (isActive) {
                     menu.setInventorySlot(frames[step])
                     step = (step + 1) % frames.size
-                    delay(frameDelay)
+                    delay(effectiveFrameDelay)
                 }
             }
         }
@@ -61,9 +72,14 @@ public class GuiLoadingIndicator(
     /** Stops the active animation and suspends until its coroutine finishes. */
     public suspend fun stop() {
         mutex.withLock {
-            animationJob?.cancelAndJoin()
-            animationJob = null
+            cancelAndJoinChildren()
         }
+    }
+
+    private suspend fun cancelAndJoinChildren() {
+        animationScope.coroutineContext.job.children
+            .toList()
+            .forEach { child -> child.cancelAndJoin() }
     }
 
     private fun buildFrameSlots(step: Int, title: Component): List<InventorySlot> {
