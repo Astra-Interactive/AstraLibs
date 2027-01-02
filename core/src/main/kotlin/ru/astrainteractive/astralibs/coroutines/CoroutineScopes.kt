@@ -26,7 +26,7 @@ public class DefaultCoroutineScopes(
     private val logger: Logger = StubLogger,
     private val maxIoParallelism: Int = DEFAULT_MAX_IO_PARALLELISM
 ) : CoroutineScopes {
-    private val rootJob = SupervisorJob()
+    private val supervisorJob = SupervisorJob()
 
     private val effectiveIoParallelism: Int = if (maxIoParallelism > 0) {
         maxIoParallelism
@@ -44,14 +44,14 @@ public class DefaultCoroutineScopes(
 
     private val mainScopeLazy: Lazy<CoroutineScope> = lazy {
         dispatchers.Main
-            .plus(SupervisorJob(rootJob))
+            .plus(SupervisorJob(supervisorJob))
             .plus(exceptionHandler)
             .plus(CoroutineTimings())
             .let(::CoroutineScope)
     }
 
     override val ioScope: CoroutineScope = dispatchers.IO.limitedParallelism(effectiveIoParallelism)
-        .plus(SupervisorJob(rootJob))
+        .plus(SupervisorJob(supervisorJob))
         .plus(exceptionHandler)
         .plus(CoroutineTimings())
         .let(::CoroutineScope)
@@ -60,13 +60,13 @@ public class DefaultCoroutineScopes(
         get() = mainScopeLazy.value
 
     override val unconfinedScope: CoroutineScope = dispatchers.Unconfined
-        .plus(SupervisorJob(rootJob))
+        .plus(SupervisorJob(supervisorJob))
         .plus(exceptionHandler)
         .plus(CoroutineTimings())
         .let(::CoroutineScope)
 
     override fun onDisable() {
-        rootJob.cancel()
+        supervisorJob.cancel()
     }
 
     public companion object {
