@@ -18,9 +18,9 @@ import ru.astrainteractive.klibs.mikro.core.logging.Logger
 
 public class AutoSkinSource internal constructor(
     private val onlineSkinReader: OnlineSkinReader,
-    private val skinsRestorerSourceProvider: () -> SkinSource,
-    private val minecraftMojangSource: SkinSource,
-    private val isSkinsRestorerEnabled: () -> Boolean,
+    skinsRestorerSourceProvider: () -> SkinSource,
+    minecraftMojangSource: SkinSource,
+    isSkinsRestorerEnabled: () -> Boolean,
     errorLogInterval: Duration = 5.minutes
 ) : SkinSource,
     Logger by JUtiltLogger("AstraLibs-AutoSkinSource") {
@@ -29,22 +29,22 @@ public class AutoSkinSource internal constructor(
         onlineSkinReader = BukkitOnlineSkinReader(),
         skinsRestorerSourceProvider = ::SkinsRestorerSkinSource,
         minecraftMojangSource = MinecraftMojangSkinSource(),
-        isSkinsRestorerEnabled = { Bukkit.getPluginManager().isPluginEnabled("SkinsRestorer") },
+        isSkinsRestorerEnabled = { Bukkit.getPluginManager().isPluginEnabled(SKINS_RESTORER_PLUGIN) },
         errorLogInterval = errorLogInterval
     )
 
-    private val skinsRestorerSkinSource by lazy(skinsRestorerSourceProvider)
+    private val sources: List<SkinSource> = listOf(
+        LazyPluginSkinSource(
+            pluginName = SKINS_RESTORER_PLUGIN,
+            isPluginEnabled = isSkinsRestorerEnabled,
+            provider = skinsRestorerSourceProvider
+        ),
+        minecraftMojangSource
+    )
 
     private val loggedErrorTypes = Cache.Builder<KClass<out Throwable>, Unit>()
         .expireAfterWrite(errorLogInterval)
         .build()
-
-    private fun findEnabledSources(): List<SkinSource> {
-        return buildList {
-            if (isSkinsRestorerEnabled()) add(skinsRestorerSkinSource)
-            add(minecraftMojangSource)
-        }
-    }
 
     private fun logRateLimited(throwable: Throwable, owner: SkinOwner) {
         val key = throwable::class
@@ -57,31 +57,29 @@ public class AutoSkinSource internal constructor(
         var lastError: Throwable? = null
         val onlineResult = runCatching { onlineSkinReader.findOnlineSkin(owner.uuid) }
             .propagateCancellationException()
-        if (onlineResult.isSuccess) {
-            val onlineSkin = onlineResult.getOrNull()
-            if (onlineSkin != null) return Result.success(onlineSkin)
-        } else {
-            val throwable = onlineResult.exceptionOrNull()
-            if (throwable != null) {
+        val onlineSkin = onlineResult.getOrNull()
+        if (onlineSkin != null) return Result.success(onlineSkin)
+        onlineResult.exceptionOrNull()?.let { throwable ->
+            lastError = throwable
+            logRateLimited(throwable, owner)
+        }
+
+        sources.forEach { source ->
+            val result = source.loadSkin(owner)
+            if (result.isFailure) {
+                val throwable = result.exceptionOrNull() ?: return@forEach
                 lastError = throwable
                 logRateLimited(throwable, owner)
+                return@forEach
             }
+            val skin = result.getOrNull() ?: return@forEach
+            return Result.success(skin)
         }
 
-        for (source in findEnabledSources()) {
-            val result = source.loadSkin(owner)
-            if (result.isSuccess) {
-                val skin = result.getOrNull()
-                if (skin != null) return Result.success(skin)
-            } else {
-                val throwable = result.exceptionOrNull()
-                if (throwable != null) {
-                    lastError = throwable
-                    logRateLimited(throwable, owner)
-                }
-            }
-        }
+        return lastError?.let(Result.Companion::failure) ?: Result.success(null)
+    }
 
-        return if (lastError != null) Result.failure(lastError) else Result.success(null)
+    private companion object {
+        const val SKINS_RESTORER_PLUGIN: String = "SkinsRestorer"
     }
 }

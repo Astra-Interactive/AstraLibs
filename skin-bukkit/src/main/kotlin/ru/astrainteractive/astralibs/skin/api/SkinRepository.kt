@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import ru.astrainteractive.astralibs.lifecycle.Lifecycle
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
+import ru.astrainteractive.astralibs.skin.model.SkinRepositoryConfig
 
 public interface SkinRepository {
     public fun findCached(uuid: UUID): PlayerSkin?
@@ -20,4 +21,10 @@ public interface SkinRepository {
     public fun put(uuid: UUID, skin: PlayerSkin)
 
     public val lifecycle: Lifecycle
+
+    public fun interface Factory {
+        public fun create(config: SkinRepositoryConfig): SkinRepository
+
+        public fun create(): SkinRepository = create(SkinRepositoryConfig())
+    }
 }

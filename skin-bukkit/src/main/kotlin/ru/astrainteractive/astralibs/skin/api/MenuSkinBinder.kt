@@ -13,4 +13,8 @@ public interface MenuSkinBinder {
     public fun updateSlots(menu: Menu, headSlots: Map<Int, SkinOwner>)
 
     public fun clear()
+
+    public fun interface Factory {
+        public fun create(): MenuSkinBinder
+    }
 }

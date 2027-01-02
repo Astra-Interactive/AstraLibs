@@ -15,10 +15,15 @@ public class DefaultMenuSkinBinder(
     private val skinRepository: SkinRepository,
     private val slotPatcher: SkinSlotPatcher = BukkitSkinSlotPatcher()
 ) : MenuSkinBinder {
-    private data class SlotBinding(
+    private data class PendingPatch(
         val slotIndex: Int,
         val owner: SkinOwner,
-        val appliedSkin: PlayerSkin?
+        val skin: PlayerSkin
+    )
+
+    private data class UpdateSlotsResult(
+        val ownersToRequest: List<SkinOwner>,
+        val revisionChangedDuringRender: Boolean
     )
 
     private val stateLock = Any()
@@ -26,10 +31,15 @@ public class DefaultMenuSkinBinder(
     private val boundSlots = LinkedHashMap<Int, SkinOwner>()
     private val appliedSkins = HashMap<Int, PlayerSkin?>()
     private val renderedSkins = HashMap<UUID, PlayerSkin?>()
+    private var renderStartRevision: Long? = null
 
     override fun findCached(uuid: UUID): PlayerSkin? {
+        val revisionBeforeLookup = skinRepository.revision.value
         val skin = skinRepository.findCached(uuid)
         synchronized(stateLock) {
+            if (renderStartRevision == null) {
+                renderStartRevision = revisionBeforeLookup
+            }
             renderedSkins[uuid] = skin
         }
         return skin
@@ -48,10 +58,13 @@ public class DefaultMenuSkinBinder(
     }
 
     override fun updateSlots(menu: Menu, headSlots: Map<Int, SkinOwner>) {
-        val ownersToRequest = synchronized(stateLock) {
+        val result = synchronized(stateLock) {
+            val startRevision = renderStartRevision
+            val revisionChanged = startRevision != null && skinRepository.revision.value != startRevision
+            renderStartRevision = null
             boundSlots.clear()
             appliedSkins.clear()
-            for ((slotIndex, owner) in headSlots) {
+            headSlots.forEach { (slotIndex, owner) ->
                 boundSlots[slotIndex] = owner
                 val appliedSkin = if (renderedSkins.containsKey(owner.uuid)) {
                     renderedSkins[owner.uuid]
@@ -61,14 +74,20 @@ public class DefaultMenuSkinBinder(
                 appliedSkins[slotIndex] = appliedSkin
             }
             renderedSkins.clear()
-            boundSlots.values.toList()
+            UpdateSlotsResult(
+                ownersToRequest = boundSlots.values.toList(),
+                revisionChangedDuringRender = revisionChanged
+            )
         }
-        patchUpdatedSlots(menu)
-        skinRepository.request(this, ownersToRequest)
+        if (result.revisionChangedDuringRender) {
+            patchUpdatedSlots(menu)
+        }
+        skinRepository.request(this, result.ownersToRequest)
     }
 
     override fun clear() {
         synchronized(stateLock) {
+            renderStartRevision = null
             boundSlots.clear()
             appliedSkins.clear()
             renderedSkins.clear()
@@ -77,24 +96,30 @@ public class DefaultMenuSkinBinder(
     }
 
     private fun patchUpdatedSlots(menu: Menu) {
-        val snapshot = synchronized(stateLock) {
-            boundSlots.entries.map { entry ->
-                SlotBinding(
-                    slotIndex = entry.key,
-                    owner = entry.value,
-                    appliedSkin = appliedSkins[entry.key]
-                )
+        val pendingPatches = synchronized(stateLock) {
+            if (boundSlots.isEmpty()) return
+            var patches: MutableList<PendingPatch>? = null
+            boundSlots.forEach { (slotIndex, owner) ->
+                val cachedSkin = skinRepository.findCached(owner.uuid) ?: return@forEach
+                if (cachedSkin == appliedSkins[slotIndex]) return@forEach
+                val list = patches ?: ArrayList<PendingPatch>().also { created -> patches = created }
+                list.add(PendingPatch(slotIndex = slotIndex, owner = owner, skin = cachedSkin))
             }
+            patches
+        } ?: return
+
+        var applied: MutableList<PendingPatch>? = null
+        pendingPatches.forEach { patch ->
+            if (!slotPatcher.patch(menu, patch.slotIndex, patch.owner.uuid, patch.skin)) return@forEach
+            val list = applied ?: ArrayList<PendingPatch>(pendingPatches.size).also { created -> applied = created }
+            list.add(patch)
         }
-        for (binding in snapshot) {
-            val cachedSkin = skinRepository.findCached(binding.owner.uuid) ?: continue
-            if (cachedSkin == binding.appliedSkin) continue
-            val patched = slotPatcher.patch(menu, binding.slotIndex, binding.owner.uuid, cachedSkin)
-            if (patched) {
-                synchronized(stateLock) {
-                    if (boundSlots[binding.slotIndex] == binding.owner) {
-                        appliedSkins[binding.slotIndex] = cachedSkin
-                    }
+
+        val succeeded = applied ?: return
+        synchronized(stateLock) {
+            succeeded.forEach { patch ->
+                if (boundSlots[patch.slotIndex] == patch.owner) {
+                    appliedSkins[patch.slotIndex] = patch.skin
                 }
             }
         }
