@@ -3,6 +3,8 @@
 package ru.astrainteractive.astralibs.util
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -106,5 +108,29 @@ class SuspendKrateOfTest {
 
             assertEquals(expected, loaded)
             assertTrue(file.readText().contains("type:"))
+        }
+
+    @Test
+    fun GIVEN_concurrent_saves_and_reads_WHEN_using_suspend_krate_THEN_operations_serialize_without_corruption() =
+        runTest {
+            val file = File(newTempDir(), "concurrent.yml")
+            val krate = format.suspendKrateOf(
+                file = file,
+                factory = ValueFactory { PersistedConfig(name = "initial", count = 0) },
+                ioDispatcher = Dispatchers.IO
+            )
+
+            val jobs = List(12) { index ->
+                launch(Dispatchers.IO) {
+                    krate.save(Result.success(PersistedConfig(name = "worker-$index", count = index)))
+                    val loaded = krate.getValue()
+                    assertTrue(loaded.isSuccess)
+                }
+            }
+            jobs.joinAll()
+
+            val persisted = format.parse<PersistedConfig>(file).getOrThrow()
+            assertTrue(persisted.name.startsWith("worker-"))
+            assertTrue(persisted.count in 0 until 12)
         }
 }

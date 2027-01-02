@@ -1,6 +1,11 @@
 package ru.astrainteractive.astralibs.menu.layout
 
+import ru.astrainteractive.astralibs.menu.layout.model.InvalidContentRowsError
+import ru.astrainteractive.astralibs.menu.layout.model.InvalidRowWidthError
+import ru.astrainteractive.astralibs.menu.layout.model.UnmappedLayoutSymbolError
 import ru.astrainteractive.astralibs.menu.slot.InventorySlot
+import ru.astrainteractive.klibs.mikro.core.logging.Logger
+import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
 /** DSL builder for [InventoryLayout]. All rows must have the same width. */
 public class InventoryLayoutBuilder<KEY, SLOT> {
@@ -17,17 +22,25 @@ public class InventoryLayoutBuilder<KEY, SLOT> {
     }
 
     /**
-     * Appends rows parsed from character [rows] using [mapping].
-     *
-     * @throws IllegalArgumentException if any character is absent from [mapping].
+     * Appends rows parsed from character [rows] using [mapping], logging an error and substituting
+     * [fallback] for any unmapped symbol.
      */
-    public fun pattern(vararg rows: String, mapping: Map<Char, KEY>) {
+    public fun pattern(
+        vararg rows: String,
+        mapping: Map<Char, KEY>,
+        fallback: KEY,
+        logger: Logger = StubLogger
+    ) {
         rows.forEach { rowString ->
             val mappedRow = rowString.map { symbol ->
-                require(symbol in mapping) {
-                    "Unmapped symbol '$symbol' in layout row \"$rowString\""
+                if (symbol in mapping) {
+                    mapping.getValue(symbol)
+                } else {
+                    logger.error {
+                        "Unmapped symbol '$symbol' in layout row \"$rowString\", using fallback $fallback"
+                    }
+                    fallback
                 }
-                mapping.getValue(symbol)
             }
             this.rows += mappedRow
         }
@@ -51,23 +64,59 @@ public fun <KEY> slotInventoryLayout(
     block: InventoryLayoutBuilder<KEY, InventorySlot>.() -> Unit
 ): InventoryLayout<KEY, InventorySlot> = inventoryLayout(block)
 
+public fun <KEY, SLOT> patternInventoryLayout(
+    vararg rows: String,
+    mapping: Map<Char, KEY>
+): Result<InventoryLayout<KEY, SLOT>> {
+    if (rows.isEmpty()) return Result.success(DefaultInventoryLayout(slots = emptyList()))
+
+    val expectedWidth = rows.first().length
+    val mappedRows = rows.map { rowString ->
+        if (rowString.length != expectedWidth) {
+            return Result.failure(
+                InvalidRowWidthError(expectedWidth = expectedWidth, actualWidth = rowString.length)
+            )
+        }
+        rowString.map { symbol ->
+            if (symbol !in mapping) {
+                return Result.failure(
+                    UnmappedLayoutSymbolError(symbol = symbol, row = rowString)
+                )
+            }
+            mapping.getValue(symbol)
+        }
+    }
+    return Result.success(DefaultInventoryLayout(slots = mappedRows.flatten()))
+}
+
+public fun <KEY> slotPatternInventoryLayout(
+    vararg rows: String,
+    mapping: Map<Char, KEY>
+): Result<InventoryLayout<KEY, InventorySlot>> = patternInventoryLayout(
+    rows = rows,
+    mapping = mapping
+)
+
 /**
  * Builds a standard 9-column paged layout with [contentRows] rows of [contentKey] followed by [bottomRow].
- *
- * @throws IllegalArgumentException if [contentRows] is not positive or [bottomRow] does not have 9 elements.
  */
 public fun <KEY> pagedInventoryLayout(
     contentRows: Int,
     contentKey: KEY,
     bottomRow: List<KEY>
-): InventoryLayout<KEY, InventorySlot> {
-    require(contentRows > 0) {
-        "contentRows must be positive, got $contentRows"
+): Result<InventoryLayout<KEY, InventorySlot>> {
+    if (contentRows <= 0) {
+        return Result.failure(InvalidContentRowsError(contentRows))
     }
-    require(bottomRow.size == InventoryLayoutBuilder.ROW_WIDTH) {
-        "bottomRow must have exactly ${InventoryLayoutBuilder.ROW_WIDTH} elements, got ${bottomRow.size}"
+    if (bottomRow.size != InventoryLayoutBuilder.ROW_WIDTH) {
+        return Result.failure(
+            InvalidRowWidthError(
+                expectedWidth = InventoryLayoutBuilder.ROW_WIDTH,
+                actualWidth = bottomRow.size
+            )
+        )
     }
     val contentRow = List(InventoryLayoutBuilder.ROW_WIDTH) { contentKey }
     val rows = List(contentRows) { contentRow } + listOf(bottomRow.toList())
-    return DefaultInventoryLayout(rows)
+    return Result.success(DefaultInventoryLayout(rows))
 }

@@ -4,6 +4,7 @@ import com.mojang.brigadier.context.CommandContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import ru.astrainteractive.astralibs.command.api.brigadier.command.MultiplatformCommand
+import ru.astrainteractive.astralibs.localization.component.prepend
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
@@ -13,7 +14,7 @@ import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
  */
 public class DefaultCommandExceptionHandler(
     private val multiplatformCommand: MultiplatformCommand,
-    private val messagesProvider: () -> CommandErrorMessages,
+    private val messagesProvider: CommandErrorMessagesProvider,
     private val logger: Logger = StubLogger
 ) : CommandExceptionHandler {
     override fun onFailure(ctx: CommandContext<Any>, t: Throwable) {
@@ -28,9 +29,13 @@ public class DefaultCommandExceptionHandler(
                 return
             }
 
-        val messages = messagesProvider.invoke()
-        val message = when (t) {
-            is LocalizableComponentCommandException -> t.localizableComponent
+        if (t is LocalizableComponentCommandException) {
+            sender.sendMessage(t.localizableComponent)
+            return
+        }
+
+        val messages = messagesProvider.provide()
+        val template = when (t) {
             is NoPermissionException -> messages.noPermission
             is NotPlayerExecutorException -> messages.playersOnly
             is NoPlayerException -> messages.playerNotFound
@@ -43,6 +48,7 @@ public class DefaultCommandExceptionHandler(
                 messages.unknownError
             }
         }
+        val message = messages.prefix?.let { prefix -> template.prepend(prefix) } ?: template
         sender.sendMessage(message)
     }
 

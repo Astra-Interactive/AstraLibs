@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import ru.astrainteractive.astralibs.localization.text.LocalizedText
 import java.util.Locale
 
 /** Returns this component if non-null, or [Component.empty]. */
@@ -44,6 +45,23 @@ public operator fun LocalizableComponent.plus(other: LocalizableComponent): Loca
     val first = this
     return LocalizableComponent { locale ->
         Component.textOfChildren(first.toComponent(locale), other.toComponent(locale))
+    }
+}
+
+/**
+ * Prepends [prefix] before this component. When both are [LocalizedText], joins their markup via
+ * [LocalizedText.concat] so `&` color codes in [prefix] carry into this text; otherwise appends the rendered
+ * components sequentially.
+ */
+public fun LocalizableComponent.prepend(prefix: LocalizableComponent): LocalizableComponent {
+    if (prefix is LocalizedText && this is LocalizedText) {
+        return prefix.concat(this)
+    }
+    val body = this
+    return LocalizableComponent { locale ->
+        Component.empty()
+            .append(prefix.toComponent(locale))
+            .append(body.toComponent(locale))
     }
 }
 
