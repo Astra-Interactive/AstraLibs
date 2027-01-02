@@ -4,7 +4,6 @@ import com.mojang.brigadier.context.CommandContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import ru.astrainteractive.astralibs.command.api.brigadier.command.MultiplatformCommand
-import ru.astrainteractive.astralibs.localization.component.prepend
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
@@ -35,7 +34,7 @@ public class DefaultCommandExceptionHandler(
         }
 
         val messages = messagesProvider.provide()
-        val template = when (t) {
+        val message = when (t) {
             is NoPermissionException -> messages.noPermission
             is NotPlayerExecutorException -> messages.playersOnly
             is NoPlayerException -> messages.playerNotFound
@@ -48,7 +47,6 @@ public class DefaultCommandExceptionHandler(
                 messages.unknownError
             }
         }
-        val message = messages.prefix?.let { prefix -> template.prepend(prefix) } ?: template
         sender.sendMessage(message)
     }
 
