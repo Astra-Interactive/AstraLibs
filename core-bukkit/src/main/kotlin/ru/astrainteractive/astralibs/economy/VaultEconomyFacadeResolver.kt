@@ -7,14 +7,14 @@ import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
 /**
- * [CurrencyEconomyProviderResolver] backed by Vault service registrations, falling back to EssentialsX
+ * [EconomyFacadeResolver] backed by Vault service registrations, falling back to EssentialsX
  * for the default provider when no Vault economy is registered.
  */
-public class VaultCurrencyEconomyProviderResolver(
+public class VaultEconomyFacadeResolver(
     private val plugin: JavaPlugin,
     private val pluginStatusProvider: PluginStatusProvider,
     private val logger: Logger = StubLogger
-) : CurrencyEconomyProviderResolver {
+) : EconomyFacadeResolver {
     override fun findByCurrencyId(currencyId: CurrencyId): EconomyFacade? {
         if (currencyId.value.isBlank()) {
             logger.warn { "#findByCurrencyId received blank currency id" }

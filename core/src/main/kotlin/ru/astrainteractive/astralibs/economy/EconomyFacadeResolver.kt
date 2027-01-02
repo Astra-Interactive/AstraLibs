@@ -1,7 +1,7 @@
 package ru.astrainteractive.astralibs.economy
 
 /** Resolves an [EconomyFacade] for a specific [CurrencyId] or falls back to the default provider. */
-public interface CurrencyEconomyProviderResolver {
+public interface EconomyFacadeResolver {
     /** Returns the [EconomyFacade] registered for [currencyId], or `null` if none matches. */
     public fun findByCurrencyId(currencyId: CurrencyId): EconomyFacade?
 
