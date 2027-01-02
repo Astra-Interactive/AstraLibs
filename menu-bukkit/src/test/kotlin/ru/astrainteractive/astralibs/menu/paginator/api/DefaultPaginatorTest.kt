@@ -31,16 +31,16 @@ class DefaultPaginatorTest {
     fun GIVEN_page_equal_to_max_pages_WHEN_open_page_THEN_allowed() {
         val paginator = DefaultPaginator(page = 0, maxItems = 20, maxItemsPerPage = 5)
 
-        paginator.openPage(4)
+        paginator.openPage(3)
 
-        assertEquals(4, paginator.paginatorContextStateFlow.value.page)
+        assertEquals(3, paginator.paginatorContextStateFlow.value.page)
     }
 
     @Test
     fun GIVEN_page_above_max_pages_WHEN_open_page_THEN_throws() {
         val paginator = DefaultPaginator(page = 0, maxItems = 20, maxItemsPerPage = 5)
 
-        assertFailsWith<IllegalStateException> { paginator.openPage(5) }
+        assertFailsWith<IllegalStateException> { paginator.openPage(4) }
     }
 
     @Test
@@ -105,10 +105,12 @@ class DefaultPaginatorTest {
     }
 
     @Test
-    fun GIVEN_no_arg_paginator_WHEN_open_page_THEN_throws_arithmetic_from_zero_page_size() {
+    fun GIVEN_no_arg_paginator_WHEN_open_first_page_THEN_allowed() {
         val paginator = DefaultPaginator()
 
-        assertFailsWith<ArithmeticException> { paginator.openPage(0) }
+        paginator.openPage(0)
+
+        assertEquals(0, paginator.paginatorContextStateFlow.value.page)
     }
 
     @Test
@@ -134,7 +136,7 @@ class DefaultPaginatorTest {
 
     @Test
     fun GIVEN_last_page_WHEN_open_next_page_THEN_throws() {
-        val paginator = DefaultPaginator(page = 4, maxItems = 20, maxItemsPerPage = 5)
+        val paginator = DefaultPaginator(page = 3, maxItems = 20, maxItemsPerPage = 5)
 
         assertFailsWith<IllegalStateException> { paginator.openNextPage() }
     }
@@ -181,5 +183,65 @@ class DefaultPaginatorTest {
         paginator.setMaxItemsPerPage(10)
 
         assertEquals(10, paginator.context.maxItemsPerPage)
+    }
+
+    @Test
+    fun GIVEN_page_two_WHEN_set_max_items_shrinks_to_single_page_THEN_page_clamped_to_zero() {
+        val paginator = DefaultPaginator(page = 2, maxItems = 30, maxItemsPerPage = 10)
+
+        paginator.setMaxItems(10)
+
+        assertEquals(0, paginator.context.page)
+        assertEquals(10, paginator.context.maxItems)
+    }
+
+    @Test
+    fun GIVEN_page_two_WHEN_set_max_items_shrinks_to_two_pages_THEN_page_clamped_to_last_page() {
+        val paginator = DefaultPaginator(page = 2, maxItems = 30, maxItemsPerPage = 10)
+
+        paginator.setMaxItems(20)
+
+        assertEquals(1, paginator.context.page)
+        assertEquals(20, paginator.context.maxItems)
+    }
+
+    @Test
+    fun GIVEN_page_two_WHEN_set_max_items_to_zero_THEN_page_clamped_to_zero() {
+        val paginator = DefaultPaginator(page = 2, maxItems = 30, maxItemsPerPage = 10)
+
+        paginator.setMaxItems(0)
+
+        assertEquals(0, paginator.context.page)
+        assertEquals(0, paginator.context.maxItems)
+    }
+
+    @Test
+    fun GIVEN_page_two_WHEN_set_max_items_per_page_reduces_to_single_page_THEN_page_clamped_to_zero() {
+        val paginator = DefaultPaginator(page = 2, maxItems = 30, maxItemsPerPage = 10)
+
+        paginator.setMaxItemsPerPage(30)
+
+        assertEquals(0, paginator.context.page)
+        assertEquals(30, paginator.context.maxItemsPerPage)
+    }
+
+    @Test
+    fun GIVEN_page_two_WHEN_set_max_items_per_page_reduces_to_two_pages_THEN_page_clamped_to_last_page() {
+        val paginator = DefaultPaginator(page = 2, maxItems = 30, maxItemsPerPage = 10)
+
+        paginator.setMaxItemsPerPage(15)
+
+        assertEquals(1, paginator.context.page)
+        assertEquals(15, paginator.context.maxItemsPerPage)
+    }
+
+    @Test
+    fun GIVEN_page_two_WHEN_set_max_items_per_page_to_zero_THEN_page_clamped_to_zero() {
+        val paginator = DefaultPaginator(page = 2, maxItems = 30, maxItemsPerPage = 10)
+
+        paginator.setMaxItemsPerPage(0)
+
+        assertEquals(0, paginator.context.page)
+        assertEquals(0, paginator.context.maxItemsPerPage)
     }
 }

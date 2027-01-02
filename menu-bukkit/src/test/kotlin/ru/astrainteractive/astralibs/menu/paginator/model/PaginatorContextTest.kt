@@ -2,7 +2,6 @@ package ru.astrainteractive.astralibs.menu.paginator.model
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -10,10 +9,11 @@ import kotlin.test.assertTrue
 class PaginatorContextTest {
 
     @Test
-    fun GIVEN_evenly_divisible_items_WHEN_max_pages_THEN_integer_quotient() {
+    fun GIVEN_evenly_divisible_items_WHEN_max_pages_THEN_last_zero_based_page() {
         val context = PaginatorContext(page = 0, maxItems = 20, maxItemsPerPage = 5)
 
-        assertEquals(4, context.maxPages)
+        assertEquals(3, context.maxPages)
+        assertEquals(4, context.pageCount)
     }
 
     @Test
@@ -28,6 +28,7 @@ class PaginatorContextTest {
         val context = PaginatorContext(page = 0, maxItems = 0, maxItemsPerPage = 5)
 
         assertEquals(0, context.maxPages)
+        assertEquals(1, context.pageCount)
     }
 
     @Test
@@ -46,14 +47,14 @@ class PaginatorContextTest {
 
     @Test
     fun GIVEN_page_below_max_WHEN_is_last_page_THEN_false() {
-        val context = PaginatorContext(page = 3, maxItems = 20, maxItemsPerPage = 5)
+        val context = PaginatorContext(page = 2, maxItems = 20, maxItemsPerPage = 5)
 
         assertFalse(context.isLastPage)
     }
 
     @Test
     fun GIVEN_page_equal_to_max_WHEN_is_last_page_THEN_true() {
-        val context = PaginatorContext(page = 4, maxItems = 20, maxItemsPerPage = 5)
+        val context = PaginatorContext(page = 3, maxItems = 20, maxItemsPerPage = 5)
 
         assertTrue(context.isLastPage)
     }
@@ -97,10 +98,11 @@ class PaginatorContextTest {
     }
 
     @Test
-    fun GIVEN_zero_items_per_page_WHEN_max_pages_THEN_throws_arithmetic() {
+    fun GIVEN_zero_items_per_page_WHEN_max_pages_THEN_zero() {
         val context = PaginatorContext(page = 0, maxItems = 10, maxItemsPerPage = 0)
 
-        assertFailsWith<ArithmeticException> { context.maxPages }
+        assertEquals(0, context.maxPages)
+        assertEquals(1, context.pageCount)
     }
 
     @Test
@@ -109,5 +111,29 @@ class PaginatorContextTest {
 
         assertEquals(9, context.indexOfSlot(0))
         assertEquals(8, context.indexOfSlot(-1))
+    }
+
+    @Test
+    fun GIVEN_exact_single_page_items_WHEN_max_pages_and_page_count_THEN_zero_and_one() {
+        val context = PaginatorContext(page = 0, maxItems = 45, maxItemsPerPage = 45)
+
+        assertEquals(0, context.maxPages)
+        assertEquals(1, context.pageCount)
+    }
+
+    @Test
+    fun GIVEN_one_item_over_single_page_WHEN_max_pages_and_page_count_THEN_one_and_two() {
+        val context = PaginatorContext(page = 0, maxItems = 46, maxItemsPerPage = 45)
+
+        assertEquals(1, context.maxPages)
+        assertEquals(2, context.pageCount)
+    }
+
+    @Test
+    fun GIVEN_zero_items_and_zero_per_page_WHEN_max_pages_and_page_count_THEN_zero_and_one() {
+        val context = PaginatorContext(page = 0, maxItems = 0, maxItemsPerPage = 0)
+
+        assertEquals(0, context.maxPages)
+        assertEquals(1, context.pageCount)
     }
 }
