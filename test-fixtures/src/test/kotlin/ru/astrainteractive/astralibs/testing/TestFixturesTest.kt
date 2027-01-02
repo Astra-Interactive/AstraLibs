@@ -165,7 +165,7 @@ class TestFixturesTest {
     @Test
     fun GIVEN_fake_commands_and_console_sender_WHEN_command_dispatched_THEN_sender_receives_output() {
         val console = RecordingConsoleKCommandSender(grantedPermissions = setOf("test.echo"))
-        val commands = FakeMultiplatformCommands(console)
+        val commands = FakeMultiplatformCommands { console }
         val dsl = MultiplatformCommand(commands)
         val dispatcher = CommandDispatcher<Any>()
 
@@ -193,8 +193,8 @@ class TestFixturesTest {
     }
 
     @Test
-    fun GIVEN_fake_commands_with_null_sender_WHEN_resolving_sender_THEN_throws_illegal_state() {
-        val commands = FakeMultiplatformCommands(sender = null)
+    fun GIVEN_fake_commands_with_default_sender_provider_WHEN_resolving_sender_THEN_throws_illegal_state() {
+        val commands = FakeMultiplatformCommands()
         val dispatcher = CommandDispatcher<Any>()
         var capturedError: IllegalStateException? = null
 

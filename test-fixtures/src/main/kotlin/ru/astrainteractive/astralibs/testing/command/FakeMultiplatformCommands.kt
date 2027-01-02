@@ -16,13 +16,6 @@ public class FakeMultiplatformCommands(
         error("Sender resolution is not configured")
     }
 ) : MultiplatformCommands {
-    /** Creates a [FakeMultiplatformCommands] that always returns [sender], or throws if `null`. */
-    public constructor(sender: KCommandSender?) : this(
-        senderProvider = {
-            sender ?: error("Sender resolution is not configured")
-        }
-    )
-
     override fun literal(literal: String): LiteralArgumentBuilder<Any> {
         return LiteralArgumentBuilder.literal(literal)
     }
