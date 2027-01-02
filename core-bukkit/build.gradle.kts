@@ -16,6 +16,7 @@ dependencies {
     compileOnly(libs.klibs.kstorage)
     compileOnly(libs.klibs.mikro.core)
     compileOnly(libs.kotlin.coroutines.core)
+    compileOnly(libs.kotlin.serialization.json)
     compileOnly(libs.minecraft.essentialsx) {
         exclude("org.spigotmc", "spigot-api")
     }
@@ -28,6 +29,8 @@ dependencies {
     testImplementation("com.github.seeseemelk:MockBukkit-v1.19:3.1.0")
     testImplementation(libs.klibs.kstorage)
     testImplementation(libs.kotlin.coroutines.core)
+    testImplementation(libs.kotlin.serialization.json)
+    testImplementation(libs.minecraft.papi)
     testImplementation(libs.tests.kotlin.test)
     testImplementation(libs.tests.mockito)
 }

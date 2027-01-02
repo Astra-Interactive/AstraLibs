@@ -16,3 +16,12 @@ public fun Player.asOnlineMinecraftPlayer(): OnlineKPlayer {
 public fun OfflinePlayer.asOfflineMinecraftPlayer(): KPlayer {
     return BukkitKPlayer(instance = this)
 }
+
+/** Plays [sound] at this player's current [Player.getLocation]. */
+public fun Player.playSound(
+    sound: String,
+    volume: Float = 1f,
+    pitch: Float = 1f
+) {
+    playSound(location, sound, volume, pitch)
+}
