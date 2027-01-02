@@ -1,21 +1,16 @@
 package ru.astrainteractive.astralibs.lifecycle
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
@@ -24,47 +19,25 @@ import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
  * on and off.
  */
 public class ReactiveLifecycle<T : Any> private constructor(
-    private val triggerFlow: Flow<Any?>,
+    private val factoryFlow: Flow<(() -> T)?>,
     private val scope: CoroutineScope,
     private val logger: Logger,
-    private val lifecycleSelector: (T) -> Lifecycle,
-    private val instanceFactory: (Any) -> T
+    lifecycleSelector: (T) -> Lifecycle
 ) : Lifecycle {
     private val lifecycleScope: CoroutineScope = scope.coroutineContext.job
         .let(::SupervisorJob)
         .let(scope.coroutineContext::plus)
         .let(::CoroutineScope)
 
-    private val stateFlow = MutableStateFlow(
-        LifecycleState<T>(
-            isRunning = false,
-            epoch = 0L,
-            active = null
+    private val slot = ReactiveLifecycleSlot(
+        controller = SafeLifecycleController(
+            lifecycleSelector = lifecycleSelector,
+            logger = logger
         )
     )
 
     /** Currently active instance, or `null` when disabled. */
-    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-    public val activeState: StateFlow<T?> = object : StateFlow<T?> {
-        override val value: T?
-            get() = stateFlow.value.active?.instance
-
-        override val replayCache: List<T?>
-            get() = listOf(value)
-
-        override suspend fun collect(collector: FlowCollector<T?>): Nothing {
-            var hasEmitted = false
-            var lastValue: T? = null
-            stateFlow.collect { current ->
-                val mapped = current.active?.instance
-                if (!hasEmitted || mapped != lastValue) {
-                    hasEmitted = true
-                    lastValue = mapped
-                    collector.emit(mapped)
-                }
-            }
-        }
-    }
+    public val activeState: StateFlow<T?> = slot.activeState
 
     public constructor(
         enabledFlow: Flow<Boolean>,
@@ -73,58 +46,40 @@ public class ReactiveLifecycle<T : Any> private constructor(
         lifecycleSelector: (T) -> Lifecycle,
         factory: () -> T
     ) : this(
-        triggerFlow = enabledFlow.map { enabled -> if (enabled) Unit else null },
+        factoryFlow = enabledFlow
+            .distinctUntilChanged()
+            .map { enabled -> if (enabled) factory else null },
         scope = scope,
         logger = logger,
-        lifecycleSelector = lifecycleSelector,
-        instanceFactory = { _ -> factory() }
+        lifecycleSelector = lifecycleSelector
     )
 
     override fun onEnable() {
-        val previous = stateFlow.getAndUpdate { current ->
-            if (current.isRunning) {
-                current
-            } else {
-                current.copy(isRunning = true, epoch = current.epoch + 1L)
-            }
-        }
-        if (previous.isRunning) return
-        val epoch = previous.epoch + 1L
-        if (!isActiveEpoch(epoch)) return
+        val epoch = slot.startEpoch() ?: return
         lifecycleScope.launch {
-            triggerFlow
-                .distinctUntilChanged { old, new -> old === new }
-                .collect { trigger ->
-                    if (!isActiveEpoch(epoch)) {
-                        cancel()
-                        return@collect
-                    }
-                    if (trigger != null) {
-                        activate(trigger, epoch)
-                    } else {
-                        deactivateForEpoch(epoch)
-                    }
+            factoryFlow.collect { factory ->
+                if (!slot.isEpochActive(epoch)) {
+                    cancel()
+                    return@collect
                 }
+                if (factory != null) {
+                    slot.activate(epoch, factory)
+                } else {
+                    slot.deactivate(epoch)
+                }
+            }
         }
     }
 
     override fun onReload() {
-        val current = stateFlow.value.active?.instance ?: return
-        lifecycleSelector(current).onReload()
+        slot.reloadActive()
     }
 
     override fun onDisable() {
-        val previous = stateFlow.getAndUpdate { current ->
-            current.copy(
-                isRunning = false,
-                epoch = current.epoch + 1L,
-                active = null
-            )
-        }
+        val active = slot.stop()
         lifecycleScope.coroutineContext.cancelChildren()
-        val activeInstance = previous.active?.instance
-        if (activeInstance != null) {
-            disableInstance(activeInstance)
+        if (active != null) {
+            slot.disable(active)
         }
     }
 
@@ -140,97 +95,16 @@ public class ReactiveLifecycle<T : Any> private constructor(
         lifecycleSelector: (R) -> Lifecycle,
         factory: (T) -> R
     ): ReactiveLifecycle<R> {
-        val activeEntryFlow = stateFlow
-            .map { state -> state.active }
-            .distinctUntilChanged { old, new -> old === new }
-        val parentTriggerFlow: Flow<ActiveEntry<T>?> = combine(activeEntryFlow, enabledFlow) { entry, enabled ->
+        val derivedFactoryFlow = combine(slot.activeEntryFlow, enabledFlow) { entry, enabled ->
             if (enabled) entry else null
         }
+            .distinctUntilChanged { old, new -> old === new }
+            .map { entry -> entry?.let { active -> { factory(active.instance) } } }
         return ReactiveLifecycle(
-            triggerFlow = parentTriggerFlow,
+            factoryFlow = derivedFactoryFlow,
             scope = scope,
             logger = logger,
-            lifecycleSelector = lifecycleSelector,
-            instanceFactory = { trigger ->
-                @Suppress("UNCHECKED_CAST")
-                val entry = trigger as ActiveEntry<T>
-                factory(entry.instance)
-            }
+            lifecycleSelector = lifecycleSelector
         )
     }
-
-    private fun isActiveEpoch(epoch: Long): Boolean {
-        val state = stateFlow.value
-        return state.isRunning && state.epoch == epoch
-    }
-
-    private fun activate(trigger: Any, epoch: Long) {
-        deactivateForEpoch(epoch)
-        if (!isActiveEpoch(epoch)) return
-        val instance = runCatching { instanceFactory(trigger) }
-            .propagateCancellationException()
-            .getOrElse { t ->
-                logger.error(t) { "#activate failed to create instance" }
-                return
-            }
-        if (!isActiveEpoch(epoch)) return
-        runCatching { lifecycleSelector(instance).onEnable() }
-            .propagateCancellationException()
-            .onFailure { t ->
-                logger.error(t) { "#activate failed to enable ${instance::class.simpleName}" }
-                return
-            }
-        val entry = ActiveEntry(epoch, instance)
-        val previous = stateFlow.getAndUpdate { current ->
-            if (current.isRunning && current.epoch == epoch) {
-                current.copy(active = entry)
-            } else {
-                current
-            }
-        }
-        val published = previous.isRunning && previous.epoch == epoch
-        if (!published) {
-            disableInstance(instance)
-            return
-        }
-        val previousActive = previous.active?.instance
-        if (previousActive != null) {
-            disableInstance(previousActive)
-        }
-    }
-
-    private fun deactivateForEpoch(epoch: Long) {
-        val previous = stateFlow.getAndUpdate { current ->
-            if (current.active?.epoch == epoch) {
-                current.copy(active = null)
-            } else {
-                current
-            }
-        }
-        val deactivated = previous.active
-            ?.takeIf { entry -> entry.epoch == epoch }
-            ?.instance
-        if (deactivated != null) {
-            disableInstance(deactivated)
-        }
-    }
-
-    private fun disableInstance(instance: T) {
-        runCatching { lifecycleSelector(instance).onDisable() }
-            .propagateCancellationException()
-            .onFailure { t ->
-                logger.error(t) { "#disableInstance failed to disable ${instance::class.simpleName}" }
-            }
-    }
-
-    private class ActiveEntry<out T : Any>(
-        val epoch: Long,
-        val instance: T
-    )
-
-    private data class LifecycleState<out T : Any>(
-        val isRunning: Boolean,
-        val epoch: Long,
-        val active: ActiveEntry<T>?
-    )
 }
