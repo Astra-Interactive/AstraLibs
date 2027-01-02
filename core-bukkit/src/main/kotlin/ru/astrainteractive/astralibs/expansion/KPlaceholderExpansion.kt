@@ -11,4 +11,5 @@ public abstract class KPlaceholderExpansion(
     override fun getIdentifier(): String = identifier
     override fun getAuthor(): String = author
     override fun getVersion(): String = version
+    override fun persist(): Boolean = true
 }
