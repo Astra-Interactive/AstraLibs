@@ -7,15 +7,6 @@ internal class SafeLifecycleController<T : Any>(
     private val lifecycleSelector: (T) -> Lifecycle,
     private val logger: Logger
 ) {
-    fun create(factory: () -> T): T? {
-        return runCatching { factory() }
-            .propagateCancellationException()
-            .getOrElse { t ->
-                logger.error(t) { "#create failed to create instance" }
-                null
-            }
-    }
-
     fun enable(instance: T): Boolean {
         return runCatching { lifecycleSelector(instance).onEnable() }
             .propagateCancellationException()

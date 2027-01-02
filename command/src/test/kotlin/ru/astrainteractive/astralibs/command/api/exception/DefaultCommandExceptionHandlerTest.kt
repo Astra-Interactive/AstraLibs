@@ -10,7 +10,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
-import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import ru.astrainteractive.astralibs.command.api.argumenttype.IntArgumentConverter
 import ru.astrainteractive.astralibs.command.api.brigadier.command.MultiplatformCommand
@@ -18,7 +17,6 @@ import ru.astrainteractive.astralibs.command.fake.FakeMultiplatformCommands
 import ru.astrainteractive.astralibs.command.fake.RecordingConsoleKCommandSender
 import ru.astrainteractive.astralibs.command.fake.RecordingLogger
 import ru.astrainteractive.astralibs.localization.component.LocalizableComponent
-import ru.astrainteractive.astralibs.localization.locale.MinecraftLocales
 import ru.astrainteractive.astralibs.localization.text.LocalizedText
 import ru.astrainteractive.astralibs.server.permission.Permission
 import java.util.Locale
@@ -34,7 +32,6 @@ class DefaultCommandExceptionHandlerTest {
     private class TestPermission(override val value: String) : Permission
 
     private data class TestMessages(
-        override val prefix: LocalizableComponent? = null,
         override val noPermission: LocalizableComponent = LocalizedText.shared("no_permission_msg"),
         override val playersOnly: LocalizableComponent = LocalizedText.shared("players_only_msg"),
         override val playerNotFound: LocalizableComponent = LocalizedText.shared("player_not_found_msg"),
@@ -278,59 +275,4 @@ class DefaultCommandExceptionHandlerTest {
             assertSame(failure, logger.errors.single())
             assertTrue(logger.errorMessages.single().contains("/async_cmd"))
         }
-
-    @Test
-    fun GIVEN_messages_with_legacy_prefix_WHEN_onFailure_THEN_prepends_prefix_and_inherits_color() {
-        val sender = RecordingConsoleKCommandSender(locale = MinecraftLocales.EN_US)
-        val messages = TestMessages(
-            prefix = LocalizedText.shared("&c[Plugin] "),
-            noPermission = LocalizedText.build {
-                translation(MinecraftLocales.EN_US, "No access")
-                translation(MinecraftLocales.RU_RU, "Нет доступа")
-            }
-        )
-        val handler = DefaultCommandExceptionHandler(
-            multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender }),
-            messagesProvider = CommandErrorMessagesProvider { messages }
-        )
-
-        handler.onFailure(createContext(), NoPermissionException(TestPermission("test.perm")))
-
-        assertEquals(listOf("[Plugin] No access"), sender.plainMessages)
-        assertEquals(NamedTextColor.RED, sender.messages.single().color())
-    }
-
-    @Test
-    fun GIVEN_messages_with_withPrefix_WHEN_prefix_reloaded_THEN_subsequent_failure_uses_new_prefix() {
-        val sender = RecordingConsoleKCommandSender(locale = MinecraftLocales.EN_US)
-        val baseMessages = TestMessages(noPermission = LocalizedText.shared("No access"))
-        var currentPrefix: LocalizableComponent = LocalizedText.shared("&7[Old] ")
-        val handler = DefaultCommandExceptionHandler(
-            multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender }),
-            messagesProvider = { baseMessages.withPrefix(currentPrefix) }
-        )
-
-        handler.onFailure(createContext(), NoPermissionException(TestPermission("test.perm")))
-        currentPrefix = LocalizedText.shared("&a[New] ")
-        handler.onFailure(createContext(), NoPermissionException(TestPermission("test.perm")))
-
-        assertEquals(listOf("[Old] No access", "[New] No access"), sender.plainMessages)
-        assertEquals(NamedTextColor.GRAY, sender.messages[0].color())
-        assertEquals(NamedTextColor.GREEN, sender.messages[1].color())
-    }
-
-    @Test
-    fun GIVEN_messages_with_prefix_WHEN_localizable_component_command_exception_THEN_does_not_prepend_prefix() {
-        val sender = RecordingConsoleKCommandSender(locale = MinecraftLocales.EN_US)
-        val messages = TestMessages(prefix = LocalizedText.shared("[Prefix] "))
-        val handler = DefaultCommandExceptionHandler(
-            multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender }),
-            messagesProvider = { messages }
-        )
-        val customMessage = LocalizedText.shared("[Domain] custom error")
-
-        handler.onFailure(createContext(), LocalizableComponentCommandException(customMessage))
-
-        assertEquals(listOf("[Domain] custom error"), sender.plainMessages)
-    }
 }
