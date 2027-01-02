@@ -1,0 +1,40 @@
+package ru.astrainteractive.astralibs.economy
+
+import net.milkbowl.vault.economy.Economy
+import org.bukkit.plugin.java.JavaPlugin
+import ru.astrainteractive.klibs.mikro.core.logging.Logger
+import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
+
+/**
+ * [CurrencyEconomyProviderResolver] backed by Vault service registrations, falling back to EssentialsX
+ * for the default provider when no Vault economy is registered.
+ */
+public class VaultCurrencyEconomyProviderResolver(
+    private val plugin: JavaPlugin,
+    private val logger: Logger = StubLogger
+) : CurrencyEconomyProviderResolver {
+    override fun findByCurrencyId(currencyId: CurrencyId): EconomyFacade? {
+        val provider = plugin.server.servicesManager
+            .getRegistrations(Economy::class.java)
+            .mapNotNull { registration -> registration.provider }
+            .firstOrNull { economy -> economy.currencyNameSingular() == currencyId.value }
+        if (provider == null) {
+            logger.warn { "#findByCurrencyId could not find economy provider for currency '${currencyId.value}'" }
+            return null
+        }
+        return VaultEconomyFacade(provider)
+    }
+
+    override fun findDefault(): EconomyFacade? {
+        val vaultFacade = runCatching { VaultEconomyFacade(plugin) }.getOrNull()
+        if (vaultFacade != null) return vaultFacade
+        if (plugin.server.pluginManager.isPluginEnabled(ESSENTIALS_PLUGIN_NAME)) {
+            return EssentialsEconomyFacade
+        }
+        return null
+    }
+
+    private companion object {
+        const val ESSENTIALS_PLUGIN_NAME = "Essentials"
+    }
+}
