@@ -1,6 +1,8 @@
 package ru.astrainteractive.astralibs.util
 
 import com.charleskorn.kaml.YamlException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationStrategy
@@ -8,6 +10,7 @@ import kotlinx.serialization.StringFormat
 import kotlinx.serialization.serializer
 import ru.astrainteractive.klibs.kstorage.api.impl.DefaultMutableKrate
 import ru.astrainteractive.klibs.kstorage.api.value.ValueFactory
+import ru.astrainteractive.klibs.kstorage.suspend.impl.DefaultSuspendMutableKrate
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 import java.io.File
@@ -137,6 +140,41 @@ public inline fun <reified T> StringFormat.krateOf(
                     value = value,
                     file = file
                 )
+            }
+        }
+    }
+)
+
+/**
+ * Suspending counterpart of [krateOf] backed by [file], running file I/O on [ioDispatcher].
+ */
+public inline fun <reified T> StringFormat.suspendKrateOf(
+    file: File,
+    factory: ValueFactory<T>,
+    ioDispatcher: CoroutineDispatcher
+): DefaultSuspendMutableKrate<Result<T>> = DefaultSuspendMutableKrate(
+    factory = { Result.success(factory.create()) },
+    loader = {
+        withContext(ioDispatcher) {
+            val result = if (!file.exists() || file.length() == 0L) {
+                Result.success(factory.create())
+            } else {
+                parse<T>(file)
+            }
+            result.onSuccess { value -> writeIntoFile<T>(value, file) }
+        }
+    },
+    saver = { result ->
+        withContext(ioDispatcher) {
+            result.onSuccess { value ->
+                if (value == null) {
+                    file.delete()
+                } else {
+                    writeIntoFile<T>(
+                        value = value,
+                        file = file
+                    )
+                }
             }
         }
     }
