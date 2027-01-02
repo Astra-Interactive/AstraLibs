@@ -3,8 +3,6 @@ package ru.astrainteractive.astralibs.coroutines
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import ru.astrainteractive.astralibs.lifecycle.Lifecycle
 import ru.astrainteractive.klibs.mikro.core.dispatchers.KotlinDispatchers
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
@@ -28,7 +26,7 @@ public class DefaultCoroutineScopes(
     private val logger: Logger = StubLogger,
     private val maxIoParallelism: Int = DEFAULT_MAX_IO_PARALLELISM
 ) : CoroutineScopes {
-    private val isDisabledFlow = MutableStateFlow(false)
+    private val rootJob = SupervisorJob()
 
     private val effectiveIoParallelism: Int = if (maxIoParallelism > 0) {
         maxIoParallelism
@@ -45,45 +43,30 @@ public class DefaultCoroutineScopes(
     }
 
     private val mainScopeLazy: Lazy<CoroutineScope> = lazy {
-        val scope = dispatchers.Main
-            .plus(SupervisorJob())
+        dispatchers.Main
+            .plus(SupervisorJob(rootJob))
             .plus(exceptionHandler)
             .plus(CoroutineTimings())
             .let(::CoroutineScope)
-        if (isDisabledFlow.value) {
-            scope.cancel()
-        }
-        scope
     }
 
     override val ioScope: CoroutineScope = dispatchers.IO.limitedParallelism(effectiveIoParallelism)
-        .plus(SupervisorJob())
+        .plus(SupervisorJob(rootJob))
         .plus(exceptionHandler)
         .plus(CoroutineTimings())
         .let(::CoroutineScope)
 
     override val mainScope: CoroutineScope
-        get() {
-            val scope = mainScopeLazy.value
-            if (isDisabledFlow.value) {
-                scope.cancel()
-            }
-            return scope
-        }
+        get() = mainScopeLazy.value
 
     override val unconfinedScope: CoroutineScope = dispatchers.Unconfined
-        .plus(SupervisorJob())
+        .plus(SupervisorJob(rootJob))
         .plus(exceptionHandler)
         .plus(CoroutineTimings())
         .let(::CoroutineScope)
 
     override fun onDisable() {
-        isDisabledFlow.value = true
-        unconfinedScope.cancel()
-        if (mainScopeLazy.isInitialized()) {
-            mainScopeLazy.value.cancel()
-        }
-        ioScope.cancel()
+        rootJob.cancel()
     }
 
     public companion object {

@@ -1,6 +1,5 @@
 package ru.astrainteractive.astralibs.command.api.exception
 
-import com.charleskorn.kaml.Yaml
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.context.CommandContextBuilder
@@ -11,8 +10,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import ru.astrainteractive.astralibs.command.api.argumenttype.IntArgumentConverter
@@ -21,7 +18,6 @@ import ru.astrainteractive.astralibs.command.fake.FakeMultiplatformCommands
 import ru.astrainteractive.astralibs.command.fake.RecordingConsoleKCommandSender
 import ru.astrainteractive.astralibs.command.fake.RecordingLogger
 import ru.astrainteractive.astralibs.localization.component.LocalizableComponent
-import ru.astrainteractive.astralibs.localization.component.toPlainText
 import ru.astrainteractive.astralibs.localization.locale.MinecraftLocales
 import ru.astrainteractive.astralibs.localization.text.LocalizedText
 import ru.astrainteractive.astralibs.server.permission.Permission
@@ -29,7 +25,6 @@ import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -39,6 +34,7 @@ class DefaultCommandExceptionHandlerTest {
     private class TestPermission(override val value: String) : Permission
 
     private data class TestMessages(
+        override val prefix: LocalizableComponent? = null,
         override val noPermission: LocalizableComponent = LocalizedText.shared("no_permission_msg"),
         override val playersOnly: LocalizableComponent = LocalizedText.shared("players_only_msg"),
         override val playerNotFound: LocalizableComponent = LocalizedText.shared("player_not_found_msg"),
@@ -284,9 +280,9 @@ class DefaultCommandExceptionHandlerTest {
         }
 
     @Test
-    fun GIVEN_default_messages_with_legacy_prefix_WHEN_onFailure_THEN_prepends_prefix_and_inherits_color() {
+    fun GIVEN_messages_with_legacy_prefix_WHEN_onFailure_THEN_prepends_prefix_and_inherits_color() {
         val sender = RecordingConsoleKCommandSender(locale = MinecraftLocales.EN_US)
-        val messages = DefaultCommandErrorMessages(
+        val messages = TestMessages(
             prefix = LocalizedText.shared("&c[Plugin] "),
             noPermission = LocalizedText.build {
                 translation(MinecraftLocales.EN_US, "No access")
@@ -326,7 +322,7 @@ class DefaultCommandExceptionHandlerTest {
     @Test
     fun GIVEN_messages_with_prefix_WHEN_localizable_component_command_exception_THEN_does_not_prepend_prefix() {
         val sender = RecordingConsoleKCommandSender(locale = MinecraftLocales.EN_US)
-        val messages = DefaultCommandErrorMessages(prefix = LocalizedText.shared("[Prefix] "))
+        val messages = TestMessages(prefix = LocalizedText.shared("[Prefix] "))
         val handler = DefaultCommandExceptionHandler(
             multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender }),
             messagesProvider = { messages }
@@ -336,46 +332,5 @@ class DefaultCommandExceptionHandlerTest {
         handler.onFailure(createContext(), LocalizableComponentCommandException(customMessage))
 
         assertEquals(listOf("[Domain] custom error"), sender.plainMessages)
-    }
-
-    @Test
-    fun GIVEN_withDefaultPrefix_WHEN_yaml_round_tripped_and_overridden_THEN_keeps_baked_prefixes_and_override() {
-        val baked = DefaultCommandErrorMessages.withDefaultPrefix(LocalizedText.shared("&6[Orders] "))
-        assertNull(baked.prefix)
-
-        val encoded = Yaml.default.encodeToString(baked)
-        val roundTripped = Yaml.default.decodeFromString<DefaultCommandErrorMessages>(encoded)
-        assertEquals(baked, roundTripped)
-        assertEquals(
-            "[Orders] You do not have permission to use this command.",
-            roundTripped.noPermission.toPlainText(MinecraftLocales.EN_US)
-        )
-        assertEquals(
-            "[Orders] У вас нет прав для использования этой команды.",
-            roundTripped.noPermission.toPlainText(MinecraftLocales.RU_RU)
-        )
-
-        val editedYaml = encoded.replace(
-            Regex("""no_permission:\n(?:\s+.*\n)+"""),
-            "no_permission: \"<red>Custom no perm\"\n"
-        )
-        val decoded = Yaml.default.decodeFromString<DefaultCommandErrorMessages>(editedYaml)
-        assertNull(decoded.prefix)
-
-        val sender = RecordingConsoleKCommandSender(locale = MinecraftLocales.EN_US)
-        val handler = DefaultCommandExceptionHandler(
-            multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender }),
-            messagesProvider = { decoded }
-        )
-        handler.onFailure(createContext(), NoPermissionException(TestPermission("orders.admin")))
-        handler.onFailure(createContext(), NotPlayerExecutorException())
-
-        assertEquals(
-            listOf(
-                "Custom no perm",
-                "[Orders] This command can only be executed by a player."
-            ),
-            sender.plainMessages
-        )
     }
 }
