@@ -1,18 +1,13 @@
 package ru.astrainteractive.astralibs.skin.skinsrestorer
 
+import kotlin.jvm.optionals.getOrNull
 import net.skinsrestorer.api.SkinsRestorerProvider
-import net.skinsrestorer.api.exception.DataRequestException
 import ru.astrainteractive.astralibs.skin.api.SkinSource
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
-import ru.astrainteractive.astralibs.skin.model.SkinApiDisabledError
-import ru.astrainteractive.astralibs.skin.model.SkinApiIncompatibleError
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
-import ru.astrainteractive.astralibs.skin.model.SkinRequestError
-import ru.astrainteractive.astralibs.skin.model.SkinUnknownError
+import ru.astrainteractive.astralibs.skin.skinsrestorer.SkinsRestorerErrorMapper.mapError
 import ru.astrainteractive.astralibs.skin.util.isMojangAccount
 import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
-import kotlin.Result.Companion.success
-import kotlin.jvm.optionals.getOrNull
 
 internal class SkinsRestorerSkinSource : SkinSource {
     override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?> {
@@ -24,17 +19,6 @@ internal class SkinsRestorerSkinSource : SkinSource {
                 ?.let { property -> PlayerSkin(value = property.value, signature = property.signature) }
         }
             .propagateCancellationException()
-            .fold(
-                onSuccess = ::success,
-                onFailure = { t ->
-                    val lookupError = when (t) {
-                        is LinkageError -> SkinApiIncompatibleError(t)
-                        is IllegalStateException -> SkinApiDisabledError(t)
-                        is DataRequestException -> SkinRequestError(t)
-                        else -> SkinUnknownError(t)
-                    }
-                    Result.failure(lookupError)
-                }
-            )
+            .mapError()
     }
 }

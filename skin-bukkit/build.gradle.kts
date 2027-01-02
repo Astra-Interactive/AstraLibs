@@ -21,8 +21,19 @@ dependencies {
     compileOnly(libs.kotlin.coroutines.core)
     compileOnly(libs.minecraft.paper.api)
     compileOnly(libs.minecraft.skinsrestorer)
+    compileOnly(projects.core)
+    compileOnly(projects.menuBukkit)
 
     implementation(libs.cache4k)
+
+    testImplementation(libs.klibs.mikro.core)
+    testImplementation(libs.kotlin.coroutines.core)
+    testImplementation(libs.kotlin.coroutines.test)
+    testImplementation(libs.minecraft.paper.api)
+    testImplementation(libs.minecraft.skinsrestorer)
+    testImplementation(libs.tests.kotlin.test)
+    testImplementation(projects.core)
+    testImplementation(projects.menuBukkit)
 }
 
 dokka {
