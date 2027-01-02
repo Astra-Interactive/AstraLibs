@@ -20,8 +20,15 @@ dependencies {
     compileOnly(projects.core)
     compileOnly(projects.coreBukkit)
 
+    testImplementation(libs.klibs.mikro.core)
     testImplementation(libs.kotlin.coroutines.core)
+    testImplementation(libs.kotlin.coroutines.test)
+    testImplementation(libs.minecraft.paper.api)
     testImplementation(libs.tests.kotlin.test)
+    testImplementation(libs.tests.mockito)
+
+    testImplementation(projects.core)
+    testImplementation(projects.coreBukkit)
 }
 
 dokka {
