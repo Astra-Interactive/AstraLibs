@@ -19,9 +19,22 @@ import ru.astrainteractive.astralibs.server.player.OnlineKPlayer
  * Brigadier DSL for building platform-agnostic command trees.
  *
  * @param commands Platform-specific factory for brigadier builders and sender resolution.
+ * @param defaultOnFailure Default failure handler used by [runs] when no per-node handler is supplied.
  */
 @Suppress("TooManyFunctions", "MaximumLineLength", "MaxLineLength")
-public class MultiplatformCommand(private val commands: MultiplatformCommands) {
+public class MultiplatformCommand(
+    private val commands: MultiplatformCommands,
+    private val defaultOnFailure: (CommandContext<Any>, Throwable) -> Unit = { _, _ -> }
+) {
+    /** Returns a copy of this DSL using [onFailure] as the default failure handler for [runs] nodes. */
+    public fun withFailureHandler(
+        onFailure: (CommandContext<Any>, Throwable) -> Unit
+    ): MultiplatformCommand {
+        return MultiplatformCommand(
+            commands = commands,
+            defaultOnFailure = onFailure
+        )
+    }
     /** Appends a child literal sub-command node to this builder. */
     public fun LiteralArgumentBuilder<Any>.literal(
         alias: String,
@@ -134,12 +147,12 @@ public class MultiplatformCommand(private val commands: MultiplatformCommands) {
      * Exceptions are forwarded to [onFailure] rather than propagating to the Brigadier dispatcher.
      */
     public fun RequiredArgumentBuilder<Any, *>.runs(
-        onFailure: (CommandContext<Any>, Throwable) -> Unit = { _, _ -> },
+        onFailure: (CommandContext<Any>, Throwable) -> Unit = defaultOnFailure,
         block: (RequiredArgumentBuilder<Any, *>.(CommandContext<Any>) -> Unit)
     ) {
         executes { ctx ->
             runCatching { block.invoke(this, ctx) }
-                .onFailure { throwable -> onFailure.invoke(ctx, throwable) }
+                .onFailure { t -> onFailure.invoke(ctx, t) }
             Command.SINGLE_SUCCESS
         }
     }
@@ -150,12 +163,12 @@ public class MultiplatformCommand(private val commands: MultiplatformCommands) {
      * Exceptions are forwarded to [onFailure] rather than propagating to the Brigadier dispatcher.
      */
     public fun LiteralArgumentBuilder<Any>.runs(
-        onFailure: (CommandContext<Any>, Throwable) -> Unit = { _, _ -> },
+        onFailure: (CommandContext<Any>, Throwable) -> Unit = defaultOnFailure,
         block: LiteralArgumentBuilder<Any>.(CommandContext<Any>) -> Unit
     ) {
         executes { ctx ->
             runCatching { block.invoke(this, ctx) }
-                .onFailure { throwable -> onFailure.invoke(ctx, throwable) }
+                .onFailure { t -> onFailure.invoke(ctx, t) }
             Command.SINGLE_SUCCESS
         }
     }
@@ -192,12 +205,9 @@ public class MultiplatformCommand(private val commands: MultiplatformCommands) {
     /** Throws [NoPermissionException] if the sender does not hold [permission]. */
     @Throws(NoPermissionException::class)
     public fun CommandContext<Any>.requirePermission(permission: Permission) {
-        val sender = commands.getSender(this)
-        val hasPermission = when (sender) {
-            is ConsoleKCommandSender -> sender.hasPermission(permission)
-            is KPlayerKCommandSender -> sender.hasPermission(permission)
+        if (!commands.getSender(this).hasPermission(permission)) {
+            throw NoPermissionException(permission)
         }
-        if (!hasPermission) throw NoPermissionException(permission)
     }
 
     /** Returns the executing [OnlineKPlayer], or throws [NotPlayerExecutorException] if the sender is console. */
