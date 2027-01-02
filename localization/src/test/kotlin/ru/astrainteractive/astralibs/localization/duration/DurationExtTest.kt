@@ -2,6 +2,14 @@
 
 package ru.astrainteractive.astralibs.localization.duration
 
+import com.charleskorn.kaml.Yaml
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import ru.astrainteractive.astralibs.localization.component.LocalizableComponent
+import ru.astrainteractive.astralibs.localization.component.asLocalizableComponent
+import ru.astrainteractive.astralibs.localization.component.prepend
 import ru.astrainteractive.astralibs.localization.component.toPlainText
 import ru.astrainteractive.astralibs.localization.locale.MinecraftLocales
 import ru.astrainteractive.astralibs.localization.text.LocalizedText
@@ -13,7 +21,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class DurationExtTest {
-    private val translation = DurationTranslation()
+    private val translation: DurationTranslation = DefaultDurationTranslation()
 
     @Test
     fun GIVEN_negative_duration_WHEN_formatted_THEN_clamped_to_zero_seconds() {
@@ -56,11 +64,74 @@ class DurationExtTest {
     }
 
     @Test
+    fun GIVEN_custom_duration_translation_WHEN_formatted_THEN_uses_custom_templates() {
+        val customTranslation = object : DurationTranslation {
+            override val daysHoursMinutes: LocalizableComponent =
+                Component.text("D=%days% H=%hours% M=%minutes%").asLocalizableComponent()
+            override val hoursMinutes: LocalizableComponent =
+                Component.text("H=%hours% M=%minutes%").asLocalizableComponent()
+            override val minutes: LocalizableComponent =
+                Component.text("M=%minutes%").asLocalizableComponent()
+            override val seconds: LocalizableComponent =
+                Component.text("S=%seconds%").asLocalizableComponent()
+        }
+
+        val formattedDays = (1.days + 2.hours + 3.minutes)
+            .toLocalizableComponent(customTranslation)
+            .toPlainText()
+        assertEquals("D=1 H=2 M=3", formattedDays)
+        assertEquals("H=2 M=3", (2.hours + 3.minutes).toLocalizableComponent(customTranslation).toPlainText())
+        assertEquals("M=4", 4.minutes.toLocalizableComponent(customTranslation).toPlainText())
+        assertEquals("S=9", 9.seconds.toLocalizableComponent(customTranslation).toPlainText())
+    }
+
+    @Test
+    fun GIVEN_default_duration_translation_WHEN_serialized_to_yaml_THEN_round_trips_with_serial_names() {
+        val defaultTranslation = DefaultDurationTranslation()
+        val encoded = Yaml.default.encodeToString(defaultTranslation)
+        val decoded = Yaml.default.decodeFromString<DefaultDurationTranslation>(encoded)
+
+        assertEquals(defaultTranslation, decoded)
+        assertEquals("15s", 15.seconds.toLocalizableComponent(decoded).toPlainText(MinecraftLocales.EN_US))
+        assertEquals("15с", 15.seconds.toLocalizableComponent(decoded).toPlainText(MinecraftLocales.RU_RU))
+    }
+
+    @Test
     fun GIVEN_markup_component_WHEN_to_plain_text_THEN_strips_minimessage_and_legacy_formatting() {
         val miniMessage = LocalizedText.shared("<red><bold>Hello</bold> <gold>world</gold>!")
         val legacy = LocalizedText.shared("&a&lGreen &rtext")
 
         assertEquals("Hello world!", miniMessage.toPlainText(MinecraftLocales.EN_US))
         assertEquals("Green text", legacy.toPlainText(MinecraftLocales.EN_US))
+    }
+
+    @Test
+    fun GIVEN_localized_text_prefix_and_body_WHEN_prepend_THEN_inherits_legacy_color_code() {
+        val prefix = LocalizedText.shared("&a[Plugin] ")
+        val body = LocalizedText.build {
+            translation(MinecraftLocales.EN_US, "Done")
+            translation(MinecraftLocales.RU_RU, "Готово")
+        }
+
+        val combined = body.prepend(prefix)
+
+        assertEquals("[Plugin] Done", combined.toPlainText(MinecraftLocales.EN_US))
+        assertEquals("[Plugin] Готово", combined.toPlainText(MinecraftLocales.RU_RU))
+        val renderedEn = combined.toComponent(MinecraftLocales.EN_US)
+        assertEquals(NamedTextColor.GREEN, renderedEn.color())
+    }
+
+    @Test
+    fun GIVEN_generic_localizable_components_WHEN_prepend_THEN_renders_prefix_before_body() {
+        val prefix = Component.text("[Tag] ", NamedTextColor.GOLD).asLocalizableComponent()
+        val body = LocalizedText.build {
+            translation(MinecraftLocales.EN_US, "Message")
+            translation(MinecraftLocales.RU_RU, "Сообщение")
+        }
+
+        val combined = body.prepend(prefix)
+
+        assertEquals("[Tag] Message", combined.toPlainText(MinecraftLocales.EN_US))
+        assertEquals("[Tag] Сообщение", combined.toPlainText(MinecraftLocales.RU_RU))
     }
 }
