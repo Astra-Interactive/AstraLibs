@@ -1,33 +1,37 @@
 package ru.astrainteractive.astralibs.lifecycle.util
 
-import ru.astrainteractive.astralibs.lifecycle.model.ActiveLifecycleEntry
 import ru.astrainteractive.astralibs.lifecycle.model.ReactiveLifecycleState
 
+internal fun <T : Any> ReactiveLifecycleState<T>.activeOrNull(): ReactiveLifecycleState.Running.Active<T>? {
+    return this as? ReactiveLifecycleState.Running.Active<T>
+}
+
 internal fun <T : Any> ReactiveLifecycleState<T>.start(): ReactiveLifecycleState<T> {
-    if (isRunning) return this
-    return copy(isRunning = true, epoch = epoch + 1L)
+    return when (this) {
+        is ReactiveLifecycleState.Stopped -> ReactiveLifecycleState.Running.Idle(epoch = epoch + 1L)
+        is ReactiveLifecycleState.Running -> this
+    }
 }
 
 internal fun <T : Any> ReactiveLifecycleState<T>.stop(): ReactiveLifecycleState<T> {
-    return copy(
-        isRunning = false,
-        epoch = epoch + 1L,
-        active = null
-    )
+    return ReactiveLifecycleState.Stopped(epoch = epoch + 1L)
 }
 
 internal fun <T : Any> ReactiveLifecycleState<T>.publish(
-    entry: ActiveLifecycleEntry<T>
+    epoch: Long,
+    instance: T
 ): ReactiveLifecycleState<T> {
-    if (!isEpochActive(entry.epoch)) return this
-    return copy(active = entry)
+    if (!isEpochActive(epoch)) return this
+    return ReactiveLifecycleState.Running.Active(epoch = epoch, instance = instance)
 }
 
 internal fun <T : Any> ReactiveLifecycleState<T>.clearEpoch(epoch: Long): ReactiveLifecycleState<T> {
-    if (active?.epoch != epoch) return this
-    return copy(active = null)
+    if (this is ReactiveLifecycleState.Running.Active && this.epoch == epoch) {
+        return ReactiveLifecycleState.Running.Idle(epoch = epoch)
+    }
+    return this
 }
 
-internal fun <T : Any> ReactiveLifecycleState<T>.isEpochActive(epoch: Long): Boolean {
-    return isRunning && this.epoch == epoch
+internal fun ReactiveLifecycleState<*>.isEpochActive(epoch: Long): Boolean {
+    return this is ReactiveLifecycleState.Running && this.epoch == epoch
 }
