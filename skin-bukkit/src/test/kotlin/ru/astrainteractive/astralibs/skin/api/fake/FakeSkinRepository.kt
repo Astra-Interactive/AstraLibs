@@ -15,12 +15,16 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal class FakeSkinRepository : SkinRepository {
     private val skins = ConcurrentHashMap<UUID, PlayerSkin>()
     private val _revision = MutableStateFlow(0L)
+    private val _findCachedCalls = CopyOnWriteArrayList<UUID>()
     private val _requests = CopyOnWriteArrayList<RecordedRequest>()
     private val _cancelledKeys = CopyOnWriteArrayList<Any>()
     private val _warmUpCalls = CopyOnWriteArrayList<List<SkinOwner>>()
 
     override val revision: StateFlow<Long> = _revision.asStateFlow()
     override val lifecycle: Lifecycle = Lifecycle.Empty
+
+    val findCachedCalls: List<UUID>
+        get() = _findCachedCalls.toList()
 
     val requests: List<RecordedRequest>
         get() = _requests.toList()
@@ -39,7 +43,15 @@ internal class FakeSkinRepository : SkinRepository {
         _revision.update { current -> current + 1L }
     }
 
+    fun clearRecorded() {
+        _findCachedCalls.clear()
+        _requests.clear()
+        _cancelledKeys.clear()
+        _warmUpCalls.clear()
+    }
+
     override fun findCached(uuid: UUID): PlayerSkin? {
+        _findCachedCalls.add(uuid)
         return skins[uuid]
     }
 

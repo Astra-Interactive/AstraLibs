@@ -11,14 +11,17 @@ import kotlinx.coroutines.test.runTest
 import ru.astrainteractive.astralibs.skin.api.OnlineSkinReader
 import ru.astrainteractive.astralibs.skin.api.SkinDiskStore
 import ru.astrainteractive.astralibs.skin.api.SkinSource
+import ru.astrainteractive.astralibs.skin.api.SkinSync
 import ru.astrainteractive.astralibs.skin.api.fake.FakeOnlineSkinReader
 import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinDiskStore
 import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinSource
+import ru.astrainteractive.astralibs.skin.api.fake.FakeSkinSync
 import ru.astrainteractive.astralibs.skin.model.CachedSkin
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
 import ru.astrainteractive.astralibs.skin.model.SkinRepositoryConfig
 import ru.astrainteractive.astralibs.skin.storage.FileSkinDiskStore
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.Test
@@ -410,13 +413,16 @@ class DefaultSkinRepositoryTest {
     }
 
     @Test
-    fun GIVEN_shared_disk_store_from_repo_a_WHEN_repo_b_enables_THEN_preloads_from_l2(): TestResult {
+    fun GIVEN_shared_disk_store_from_repo_a_WHEN_repo_b_enables_and_warms_up_THEN_loads_only_requested_from_l2():
+        TestResult {
         return runTest {
-            val tempDir = Files.createTempDirectory("skin-repo-l2-preload").toFile()
+            val tempDir = Files.createTempDirectory("skin-repo-l2-warmup").toFile()
             val sharedDiskStore: SkinDiskStore = FileSkinDiskStore(tempDir)
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val owner = createOwner("CrossPluginPreload")
-            val expectedSkin = PlayerSkin(value = "l2-preload-value", signature = "l2-preload-sig")
+            val ownerA = createOwner("RequestedOwner")
+            val unrelatedOwner = createOwner("UnrelatedPluginOwner")
+            val skinA = PlayerSkin(value = "l2-owner-a", signature = "sig-a")
+            val unrelatedSkin = PlayerSkin(value = "l2-unrelated", signature = "sig-unrelated")
             val repoA = createRepository(ioDispatcher = dispatcher, diskStore = sharedDiskStore)
             val fastSourceB = FakeSkinSource()
             val networkSourceB = FakeSkinSource()
@@ -427,14 +433,21 @@ class DefaultSkinRepositoryTest {
                 diskStore = sharedDiskStore
             )
             try {
-                repoA.put(owner.uuid, expectedSkin)
+                repoA.put(ownerA.uuid, skinA)
+                repoA.put(unrelatedOwner.uuid, unrelatedSkin)
                 advanceUntilIdle()
 
                 repoB.lifecycle.onEnable()
                 advanceUntilIdle()
 
-                assertEquals(expectedSkin, repoB.findCached(owner.uuid))
-                assertEquals(1L, repoB.revision.value)
+                assertNull(repoB.findCached(unrelatedOwner.uuid))
+                assertNull(repoB.findCached(ownerA.uuid))
+
+                repoB.warmUp(listOf(ownerA))
+                advanceUntilIdle()
+
+                assertEquals(skinA, repoB.findCached(ownerA.uuid))
+                assertNull(repoB.findCached(unrelatedOwner.uuid))
                 assertTrue(fastSourceB.recordedUuids.isEmpty())
                 assertTrue(networkSourceB.recordedUuids.isEmpty())
             } finally {
@@ -554,12 +567,191 @@ class DefaultSkinRepositoryTest {
         }
     }
 
+    @Test
+    fun GIVEN_same_skin_put_within_throttle_WHEN_elapsed_or_skin_changed_THEN_throttles_disk_saves(): TestResult {
+        return runTest {
+            var nowMillis = INITIAL_TIME_MILLIS
+            val uuid = UUID.randomUUID()
+            val firstSkin = PlayerSkin(value = "throttle-1", signature = "sig-1")
+            val changedSkin = PlayerSkin(value = "throttle-2", signature = "sig-2")
+            val diskStore = FakeSkinDiskStore()
+            val repository = createRepository(
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                diskStore = diskStore,
+                config = SkinRepositoryConfig(diskWriteThrottle = 5.minutes),
+                clockMillis = { nowMillis }
+            )
+            try {
+                repository.put(uuid, firstSkin)
+                advanceUntilIdle()
+                assertEquals(1, diskStore.saveCalls.size)
+
+                nowMillis = INITIAL_TIME_MILLIS + 60_000L
+                repository.put(uuid, firstSkin)
+                advanceUntilIdle()
+                assertEquals(1, diskStore.saveCalls.size)
+
+                nowMillis = INITIAL_TIME_MILLIS + 300_000L
+                repository.put(uuid, firstSkin)
+                advanceUntilIdle()
+                assertEquals(2, diskStore.saveCalls.size)
+
+                nowMillis = INITIAL_TIME_MILLIS + 301_000L
+                repository.put(uuid, changedSkin)
+                advanceUntilIdle()
+                assertEquals(3, diskStore.saveCalls.size)
+                assertEquals(changedSkin, diskStore.find(uuid)?.skin)
+            } finally {
+                repository.lifecycle.onDisable()
+                runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_failed_disk_save_WHEN_same_skin_put_again_within_throttle_THEN_retries_and_persists(): TestResult {
+        return runTest {
+            var nowMillis = INITIAL_TIME_MILLIS
+            val uuid = UUID.randomUUID()
+            val skin = PlayerSkin(value = "retry-save", signature = "sig-retry")
+            val diskStore = FakeSkinDiskStore { _, _ -> throw IOException("disk full") }
+            val repository = createRepository(
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                diskStore = diskStore,
+                config = SkinRepositoryConfig(diskWriteThrottle = 5.minutes),
+                clockMillis = { nowMillis }
+            )
+            try {
+                repository.put(uuid, skin)
+                advanceUntilIdle()
+                assertEquals(1, diskStore.saveCalls.size)
+                assertNull(diskStore.find(uuid))
+
+                diskStore.setSaveHandler(null)
+                nowMillis = INITIAL_TIME_MILLIS + 1_000L
+                repository.put(uuid, skin)
+                advanceUntilIdle()
+
+                assertEquals(2, diskStore.saveCalls.size)
+                assertEquals(skin, diskStore.find(uuid)?.skin)
+            } finally {
+                repository.lifecycle.onDisable()
+                runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_online_player_not_in_l1_WHEN_request_called_THEN_persists_off_main_thread_without_sources(): TestResult {
+        return runTest {
+            val owner = createOwner("OnlineUncached")
+            val onlineSkin = PlayerSkin(value = "online-l0-value", signature = "online-l0-sig")
+            val onlineReader = FakeOnlineSkinReader { uuid -> if (uuid == owner.uuid) onlineSkin else null }
+            val fastSource = FakeSkinSource()
+            val networkSource = FakeSkinSource()
+            val diskStore = FakeSkinDiskStore()
+            val repository = createRepository(
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                fastSource = fastSource,
+                networkSource = networkSource,
+                onlineSkinReader = onlineReader,
+                diskStore = diskStore
+            )
+            try {
+                repository.request(MENU_REQUEST_KEY, listOf(owner))
+                assertTrue(diskStore.saveCalls.isEmpty())
+
+                advanceUntilIdle()
+
+                assertEquals(listOf(owner.uuid), diskStore.saveCalls)
+                assertEquals(onlineSkin, diskStore.find(owner.uuid)?.skin)
+                assertEquals(onlineSkin, repository.findCached(owner.uuid))
+                assertTrue(fastSource.recordedUuids.isEmpty())
+                assertTrue(networkSource.recordedUuids.isEmpty())
+            } finally {
+                repository.lifecycle.onDisable()
+                runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_max_memory_entries_exceeded_WHEN_put_called_THEN_eviction_executes_off_main_thread(): TestResult {
+        return runTest {
+            var nowMillis = 1_000L
+            val uuid1 = UUID.randomUUID()
+            val uuid2 = UUID.randomUUID()
+            val uuid3 = UUID.randomUUID()
+            val skin1 = PlayerSkin(value = "evict-1", signature = null)
+            val skin2 = PlayerSkin(value = "evict-2", signature = null)
+            val skin3 = PlayerSkin(value = "evict-3", signature = null)
+            val repository = createRepository(
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                config = SkinRepositoryConfig(maxMemoryEntries = 2, freshTtl = 15.minutes),
+                clockMillis = { nowMillis }
+            )
+            try {
+                repository.put(uuid1, skin1)
+                advanceUntilIdle()
+                nowMillis = 2_000L
+                repository.put(uuid2, skin2)
+                advanceUntilIdle()
+
+                nowMillis = 3_000L
+                repository.put(uuid3, skin3)
+
+                assertEquals(skin1, repository.findCached(uuid1))
+                assertEquals(skin2, repository.findCached(uuid2))
+                assertEquals(skin3, repository.findCached(uuid3))
+
+                advanceUntilIdle()
+
+                assertNull(repository.findCached(uuid1))
+                assertEquals(skin2, repository.findCached(uuid2))
+                assertEquals(skin3, repository.findCached(uuid3))
+            } finally {
+                repository.lifecycle.onDisable()
+                runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_custom_skin_sync_WHEN_enabled_and_update_emitted_THEN_updates_cache_and_revision(): TestResult {
+        return runTest {
+            val uuid = UUID.randomUUID()
+            val syncedSkin = PlayerSkin(value = "synced-value", signature = "synced-sig")
+            val skinSync = FakeSkinSync()
+            val repository = createRepository(
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                skinSync = skinSync
+            )
+            try {
+                assertEquals(1, skinSync.bindCount)
+                assertEquals(0, skinSync.enableCount)
+                assertEquals(0, skinSync.disableCount)
+
+                repository.lifecycle.onEnable()
+                assertEquals(1, skinSync.enableCount)
+
+                skinSync.emitUpdate(uuid, syncedSkin)
+                assertEquals(syncedSkin, repository.findCached(uuid))
+                assertEquals(1L, repository.revision.value)
+            } finally {
+                repository.lifecycle.onDisable()
+                runCurrent()
+            }
+            assertEquals(1, skinSync.disableCount)
+        }
+    }
+
     private fun createRepository(
         ioDispatcher: CoroutineDispatcher,
         fastSource: SkinSource = FakeSkinSource(),
         networkSource: SkinSource = FakeSkinSource(),
         onlineSkinReader: OnlineSkinReader = FakeOnlineSkinReader(),
         diskStore: SkinDiskStore? = null,
+        skinSync: SkinSync = SkinSync.Empty,
         config: SkinRepositoryConfig = SkinRepositoryConfig(),
         clockMillis: () -> Long = { INITIAL_TIME_MILLIS }
     ): DefaultSkinRepository {
@@ -569,6 +761,7 @@ class DefaultSkinRepositoryTest {
             onlineSkinReader = onlineSkinReader,
             diskStore = diskStore,
             ioDispatcher = ioDispatcher,
+            skinSync = skinSync,
             config = config,
             clockMillis = clockMillis
         )

@@ -6,13 +6,13 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-internal class FakeSkinDiskStore : SkinDiskStore {
+internal class FakeSkinDiskStore(
+    private var saveHandler: (suspend (UUID, CachedSkin) -> Unit)? = null
+) : SkinDiskStore {
     private val entries = ConcurrentHashMap<UUID, CachedSkin>()
     private val _findCalls = CopyOnWriteArrayList<UUID>()
     private val _saveCalls = CopyOnWriteArrayList<UUID>()
     private val _pruneCalls = CopyOnWriteArrayList<Int>()
-    var loadAllCallCount: Int = 0
-        private set
 
     val findCalls: List<UUID>
         get() = _findCalls.toList()
@@ -23,16 +23,14 @@ internal class FakeSkinDiskStore : SkinDiskStore {
     val pruneCalls: List<Int>
         get() = _pruneCalls.toList()
 
+    fun setSaveHandler(handler: (suspend (UUID, CachedSkin) -> Unit)?) {
+        saveHandler = handler
+    }
+
     fun clearRecorded() {
         _findCalls.clear()
         _saveCalls.clear()
         _pruneCalls.clear()
-        loadAllCallCount = 0
-    }
-
-    override suspend fun loadAll(): Map<UUID, CachedSkin> {
-        loadAllCallCount += 1
-        return entries.toMap()
     }
 
     override suspend fun find(uuid: UUID): CachedSkin? {
@@ -42,6 +40,11 @@ internal class FakeSkinDiskStore : SkinDiskStore {
 
     override suspend fun save(uuid: UUID, entry: CachedSkin) {
         _saveCalls.add(uuid)
+        val customHandler = saveHandler
+        if (customHandler != null) {
+            customHandler(uuid, entry)
+            return
+        }
         entries[uuid] = entry
     }
 

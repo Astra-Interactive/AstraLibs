@@ -23,6 +23,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -262,6 +263,92 @@ class DefaultMenuSkinBinderTest {
                 )
             } finally {
                 menuScope.cancel()
+                runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_revision_unchanged_after_find_cached_WHEN_update_slots_called_THEN_zero_redundant_lookups_and_patches():
+        TestResult {
+        return runTest {
+            val menuScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val menu = FakeMenu(menuScope)
+            val repository = FakeSkinRepository()
+            val slotPatcher = FakeSkinSlotPatcher()
+            val binder = DefaultMenuSkinBinder(skinRepository = repository, slotPatcher = slotPatcher)
+            val owner = createOwner("HotPathOwner")
+            val cachedSkin = PlayerSkin(value = "hot-path-skin", signature = "hot-path-sig")
+            try {
+                repository.seedSkin(owner.uuid, cachedSkin)
+                binder.attach(menu)
+                runCurrent()
+
+                assertEquals(cachedSkin, binder.findCached(owner.uuid))
+                repository.clearRecorded()
+
+                binder.updateSlots(menu, mapOf(0 to owner))
+
+                assertTrue(repository.findCachedCalls.isEmpty())
+                assertTrue(slotPatcher.patches.isEmpty())
+            } finally {
+                menuScope.cancel()
+                runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_default_menu_skin_binder_factory_WHEN_create_called_twice_THEN_returns_independent_binders(): TestResult {
+        return runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val menuScope1 = CoroutineScope(SupervisorJob() + dispatcher)
+            val menuScope2 = CoroutineScope(SupervisorJob() + dispatcher)
+            val menu1 = FakeMenu(menuScope1)
+            val menu2 = FakeMenu(menuScope2)
+            val repository = FakeSkinRepository()
+            val slotPatcher = FakeSkinSlotPatcher()
+            val factory = DefaultMenuSkinBinderFactory(skinRepository = repository, slotPatcher = slotPatcher)
+            val binder1 = factory.create()
+            val binder2 = factory.create()
+            val owner1 = createOwner("Menu1Owner")
+            val owner2 = createOwner("Menu2Owner")
+            val skin1 = PlayerSkin(value = "skin-1", signature = "sig-1")
+            val skin2 = PlayerSkin(value = "skin-2", signature = "sig-2")
+            val updatedSkin2 = PlayerSkin(value = "skin-2-updated", signature = "sig-2-updated")
+            try {
+                assertNotSame(binder1, binder2)
+                binder1.attach(menu1)
+                binder2.attach(menu2)
+                runCurrent()
+
+                binder1.updateSlots(menu1, mapOf(0 to owner1))
+                binder2.updateSlots(menu2, mapOf(1 to owner2))
+
+                repository.put(owner1.uuid, skin1)
+                runCurrent()
+                assertEquals(
+                    listOf(FakeSkinSlotPatcher.RecordedPatch(slotIndex = 0, uuid = owner1.uuid, skin = skin1)),
+                    slotPatcher.patches
+                )
+
+                repository.put(owner2.uuid, skin2)
+                runCurrent()
+                assertEquals(2, slotPatcher.patches.size)
+
+                menuScope1.cancel()
+                runCurrent()
+                assertEquals(listOf<Any>(binder1), repository.cancelledKeys)
+
+                repository.put(owner2.uuid, updatedSkin2)
+                runCurrent()
+                assertEquals(
+                    FakeSkinSlotPatcher.RecordedPatch(slotIndex = 1, uuid = owner2.uuid, skin = updatedSkin2),
+                    slotPatcher.patches.last()
+                )
+            } finally {
+                menuScope1.cancel()
+                menuScope2.cancel()
                 runCurrent()
             }
         }

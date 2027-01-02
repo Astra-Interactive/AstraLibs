@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 class FileSkinDiskStoreTest {
     @Test
-    fun GIVEN_signed_and_unsigned_skins_WHEN_saved_THEN_find_and_load_all_round_trip(): TestResult {
+    fun GIVEN_signed_and_unsigned_skins_WHEN_saved_THEN_find_round_trips_entries(): TestResult {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-roundtrip").toFile()
             try {
@@ -39,9 +39,45 @@ class FileSkinDiskStoreTest {
                 assertEquals(signedEntry, store.find(signedUuid))
                 assertEquals(unsignedEntry, store.find(unsignedUuid))
                 assertNull(store.find(unknownUuid))
+                val fileNames = tempDir.listFiles().orEmpty().map(File::getName).toSet()
+                assertEquals(setOf("$signedUuid.skin", "$unsignedUuid.skin"), fileNames)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_crlf_and_unsigned_skin_files_WHEN_find_called_THEN_parses_all_valid_variants(): TestResult {
+        return runTest {
+            val tempDir = Files.createTempDirectory("file-skin-store-crlf").toFile()
+            try {
+                val store = FileSkinDiskStore(tempDir)
+                val crlfSignedUuid = UUID.randomUUID()
+                val crlfThreeLineUuid = UUID.randomUUID()
+                val crlfFourLineBlankSigUuid = UUID.randomUUID()
+                val lfThreeLineNoTrailingNewlineUuid = UUID.randomUUID()
+
+                writeRawFile(tempDir, "$crlfSignedUuid.skin", "v1\r\n10000\r\nsigned-val\r\nsigned-sig\r\n")
+                writeRawFile(tempDir, "$crlfThreeLineUuid.skin", "v1\r\n20000\r\nunsigned-3-line\r\n")
+                writeRawFile(tempDir, "$crlfFourLineBlankSigUuid.skin", "v1\r\n30000\r\nunsigned-4-line\r\n\r\n")
+                writeRawFile(tempDir, "$lfThreeLineNoTrailingNewlineUuid.skin", "v1\n40000\nunsigned-no-nl")
+
                 assertEquals(
-                    mapOf(signedUuid to signedEntry, unsignedUuid to unsignedEntry),
-                    store.loadAll()
+                    CachedSkin(PlayerSkin(value = "signed-val", signature = "signed-sig"), 10_000L),
+                    store.find(crlfSignedUuid)
+                )
+                assertEquals(
+                    CachedSkin(PlayerSkin(value = "unsigned-3-line", signature = null), 20_000L),
+                    store.find(crlfThreeLineUuid)
+                )
+                assertEquals(
+                    CachedSkin(PlayerSkin(value = "unsigned-4-line", signature = null), 30_000L),
+                    store.find(crlfFourLineBlankSigUuid)
+                )
+                assertEquals(
+                    CachedSkin(PlayerSkin(value = "unsigned-no-nl", signature = null), 40_000L),
+                    store.find(lfThreeLineNoTrailingNewlineUuid)
                 )
             } finally {
                 tempDir.deleteRecursively()
@@ -50,7 +86,7 @@ class FileSkinDiskStoreTest {
     }
 
     @Test
-    fun GIVEN_temp_and_corrupted_files_WHEN_loaded_THEN_ignores_invalid_files_without_throwing(): TestResult {
+    fun GIVEN_temp_and_corrupted_files_WHEN_find_called_THEN_ignores_invalid_files_without_throwing(): TestResult {
         return runTest {
             val tempDir = Files.createTempDirectory("file-skin-store-corrupt").toFile()
             try {
@@ -76,7 +112,7 @@ class FileSkinDiskStoreTest {
                 writeRawFile(tempDir, "$tooShortUuid.skin", "v1\n1000\n")
                 writeRawFile(tempDir, "$tooLongUuid.skin", "v1\n1000\nvalue\nsig\nextra\n")
 
-                assertEquals(mapOf(validUuid to validEntry), store.loadAll())
+                assertEquals(validEntry, store.find(validUuid))
                 assertNull(store.find(badVersionUuid))
                 assertNull(store.find(badTimestampUuid))
                 assertNull(store.find(blankValueUuid))
@@ -114,10 +150,12 @@ class FileSkinDiskStoreTest {
 
                 store.prune(maxEntries = 2)
 
-                val remaining = store.loadAll()
-                assertEquals(setOf(secondNewestUuid, newestUuid), remaining.keys)
+                val remainingNames = tempDir.listFiles().orEmpty().map(File::getName).toSet()
+                assertEquals(setOf("$secondNewestUuid.skin", "$newestUuid.skin"), remainingNames)
                 assertNull(store.find(oldestUuid))
                 assertNull(store.find(secondOldestUuid))
+                assertEquals("skin-2", store.find(secondNewestUuid)?.skin?.value)
+                assertEquals("skin-3", store.find(newestUuid)?.skin?.value)
             } finally {
                 tempDir.deleteRecursively()
             }
@@ -144,11 +182,38 @@ class FileSkinDiskStoreTest {
                 store.save(uuid, updatedEntry)
 
                 assertEquals(updatedEntry, store.find(uuid))
-                assertEquals(mapOf(uuid to updatedEntry), store.loadAll())
-                val leftoverTempFiles = tempDir.listFiles().orEmpty().filter { file ->
-                    file.name.endsWith(".tmp")
-                }
-                assertTrue(leftoverTempFiles.isEmpty())
+                val fileNames = tempDir.listFiles().orEmpty().map(File::getName)
+                assertEquals(listOf("$uuid.skin"), fileNames)
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun GIVEN_directory_deleted_after_initial_save_WHEN_saving_again_THEN_recreates_directory_and_succeeds(): TestResult {
+        return runTest {
+            val tempDir = Files.createTempDirectory("file-skin-store-recovery").toFile()
+            try {
+                val store = FileSkinDiskStore(tempDir)
+                val uuid1 = UUID.randomUUID()
+                val uuid2 = UUID.randomUUID()
+                val entry1 = CachedSkin(
+                    skin = PlayerSkin(value = "first-value", signature = "first-sig"),
+                    updatedAtEpochMillis = 1_000L
+                )
+                val entry2 = CachedSkin(
+                    skin = PlayerSkin(value = "second-value", signature = "second-sig"),
+                    updatedAtEpochMillis = 2_000L
+                )
+
+                store.save(uuid1, entry1)
+                assertTrue(tempDir.deleteRecursively())
+
+                store.save(uuid2, entry2)
+
+                assertEquals(entry2, store.find(uuid2))
+                assertNull(store.find(uuid1))
             } finally {
                 tempDir.deleteRecursively()
             }
