@@ -4,6 +4,8 @@ import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.TextDecoration
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import java.util.Locale
 
 /** Returns this component if non-null, or [Component.empty]. */
 public fun Component?.orEmpty(): Component = this ?: Component.empty()
@@ -43,4 +45,9 @@ public operator fun LocalizableComponent.plus(other: LocalizableComponent): Loca
     return LocalizableComponent { locale ->
         Component.textOfChildren(first.toComponent(locale), other.toComponent(locale))
     }
+}
+
+/** Renders this component for [locale] and strips all formatting to plain text. */
+public fun LocalizableComponent.toPlainText(locale: Locale = Locale.ROOT): String {
+    return PlainTextComponentSerializer.plainText().serialize(toComponent(locale))
 }
