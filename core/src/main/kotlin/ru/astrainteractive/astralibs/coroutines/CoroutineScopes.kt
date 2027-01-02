@@ -45,21 +45,22 @@ public class DefaultCoroutineScopes(
     }
 
     private val mainScopeLazy: Lazy<CoroutineScope> = lazy {
-        val scope = CoroutineScope(
-            dispatchers.Main + SupervisorJob() + exceptionHandler + CoroutineTimings()
-        )
+        val scope = dispatchers.Main
+            .plus(SupervisorJob())
+            .plus(exceptionHandler)
+            .plus(CoroutineTimings())
+            .let(::CoroutineScope)
         if (isDisabledFlow.value) {
             scope.cancel()
         }
         scope
     }
 
-    override val ioScope: CoroutineScope = CoroutineScope(
-        dispatchers.IO.limitedParallelism(effectiveIoParallelism) +
-            SupervisorJob() +
-            exceptionHandler +
-            CoroutineTimings()
-    )
+    override val ioScope: CoroutineScope = dispatchers.IO.limitedParallelism(effectiveIoParallelism)
+        .plus(SupervisorJob())
+        .plus(exceptionHandler)
+        .plus(CoroutineTimings())
+        .let(::CoroutineScope)
 
     override val mainScope: CoroutineScope
         get() {
@@ -70,9 +71,11 @@ public class DefaultCoroutineScopes(
             return scope
         }
 
-    override val unconfinedScope: CoroutineScope = CoroutineScope(
-        dispatchers.Unconfined + SupervisorJob() + exceptionHandler + CoroutineTimings()
-    )
+    override val unconfinedScope: CoroutineScope = dispatchers.Unconfined
+        .plus(SupervisorJob())
+        .plus(exceptionHandler)
+        .plus(CoroutineTimings())
+        .let(::CoroutineScope)
 
     override fun onDisable() {
         isDisabledFlow.value = true
