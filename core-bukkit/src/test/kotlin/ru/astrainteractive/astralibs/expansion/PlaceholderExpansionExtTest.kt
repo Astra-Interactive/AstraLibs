@@ -1,0 +1,96 @@
+package ru.astrainteractive.astralibs.expansion
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PlaceholderExpansionExtTest {
+    private class RecordingExpansionFacade(
+        private var registered: Boolean = false
+    ) : PlaceholderExpansionFacade {
+        val calls = mutableListOf<String>()
+
+        override fun isRegistered(): Boolean = registered
+
+        override fun register(): Boolean {
+            calls += "register"
+            registered = true
+            return true
+        }
+
+        override fun unregister(): Boolean {
+            calls += "unregister"
+            registered = false
+            return true
+        }
+    }
+
+    @Test
+    fun GIVEN_papi_disabled_WHEN_onEnable_called_THEN_does_not_register() {
+        val facade = RecordingExpansionFacade()
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { false })
+
+        lifecycle.onEnable()
+
+        assertEquals(emptyList(), facade.calls)
+        assertFalse(facade.isRegistered())
+    }
+
+    @Test
+    fun GIVEN_papi_enabled_WHEN_onEnable_called_THEN_registers() {
+        val facade = RecordingExpansionFacade()
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { true })
+
+        lifecycle.onEnable()
+
+        assertEquals(listOf("register"), facade.calls)
+        assertTrue(facade.isRegistered())
+    }
+
+    @Test
+    fun GIVEN_registered_and_papi_enabled_WHEN_onReload_called_THEN_unregisters_then_registers() {
+        val facade = RecordingExpansionFacade(registered = true)
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { true })
+
+        lifecycle.onReload()
+
+        assertEquals(listOf("unregister", "register"), facade.calls)
+        assertTrue(facade.isRegistered())
+    }
+
+    @Test
+    fun GIVEN_registered_and_papi_disabled_WHEN_onReload_called_THEN_unregisters_without_reregistering() {
+        var papiEnabled = true
+        val facade = RecordingExpansionFacade()
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { papiEnabled })
+
+        lifecycle.onEnable()
+        papiEnabled = false
+        lifecycle.onReload()
+
+        assertEquals(listOf("register", "unregister"), facade.calls)
+        assertFalse(facade.isRegistered())
+    }
+
+    @Test
+    fun GIVEN_not_registered_WHEN_onDisable_called_THEN_does_not_unregister() {
+        val facade = RecordingExpansionFacade(registered = false)
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { true })
+
+        lifecycle.onDisable()
+
+        assertEquals(emptyList(), facade.calls)
+    }
+
+    @Test
+    fun GIVEN_registered_WHEN_onDisable_called_THEN_unregisters() {
+        val facade = RecordingExpansionFacade(registered = true)
+        val lifecycle = facade.asLifecycle(isPlaceholderApiEnabled = { true })
+
+        lifecycle.onDisable()
+
+        assertEquals(listOf("unregister"), facade.calls)
+        assertFalse(facade.isRegistered())
+    }
+}
