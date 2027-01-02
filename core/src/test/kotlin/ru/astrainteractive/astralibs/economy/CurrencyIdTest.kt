@@ -16,7 +16,7 @@ class CurrencyIdTest {
     private class FakeResolver(
         private val byId: Map<CurrencyId, EconomyFacade>,
         private val defaultProvider: EconomyFacade?
-    ) : CurrencyEconomyProviderResolver {
+    ) : EconomyFacadeResolver {
         val requestedIds = mutableListOf<CurrencyId>()
         var defaultCalls = 0
 
