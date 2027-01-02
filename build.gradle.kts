@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.klibs.gradle.java.version) apply false
     alias(libs.plugins.klibs.gradle.publication) apply false
     alias(libs.plugins.klibs.gradle.rootinfo) apply false
-    // alias(libs.plugins.klibs.rules.gradle.linter) apply false
+    alias(libs.plugins.klibs.rules.gradle.linter) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
 }
