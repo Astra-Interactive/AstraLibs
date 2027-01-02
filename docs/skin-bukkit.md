@@ -20,11 +20,11 @@ Keep one `SkinRepository` for the whole plugin so menus share memory cache, prio
 and live event sync (`PlayerJoinEvent` and SkinsRestorer `SkinApplyEvent`).
 
 ```kotlin
-val skinRepository: SkinRepository = createBukkitSkinRepository(
+val skinRepositoryFactory: SkinRepository.Factory = BukkitSkinRepositoryFactory(
     plugin = plugin,
-    ioDispatcher = dispatchers.IO,
-    config = SkinRepositoryConfig()
+    ioDispatcher = dispatchers.IO
 )
+val skinRepository: SkinRepository = skinRepositoryFactory.create(SkinRepositoryConfig())
 ```
 
 Wire `skinRepository.lifecycle` into plugin startup and shutdown:
@@ -41,42 +41,53 @@ override fun onDisable() {
 
 ### Shared Multi-Plugin Disk Cache
 
-`createBukkitSkinRepository` stores skins as per-UUID `.skin` files in `plugins/AstraLibs/skin-cache` via
+`BukkitSkinRepositoryFactory` stores skins as per-UUID `.skin` files in `plugins/AstraLibs/skin-cache` via
 `resolveSharedSkinCacheDirectory(plugin)` and `FileSkinDiskStore`. Multiple Astra-Interactive plugins on the same server
 share this cache safely via atomic temp-file renames without `FileChannel.lock()`.
 
-On `lifecycle.onEnable()`, the repository asynchronously preloads cached skins into memory and prunes excess files down
-to `config.maxDiskEntries`.
+Defaults in `SkinRepositoryConfig`:
+- `maxMemoryEntries = 1000` (bounded in-memory cache with 10% batch eviction and weak skin interning)
+- `maxDiskEntries = 5000` (pruned asynchronously on `lifecycle.onEnable()`)
+- `diskWriteThrottle = 5.minutes` (throttles redundant disk rewrites of unchanged skins)
+
+Disk entries are read on demand per UUID (O(1) file read) during menu requests and `warmUp` rather than loading every
+file into memory at startup.
 
 ### Lookup Tiers & Stale-While-Revalidate
 
 1. **L0 (Online profile)**: `BukkitOnlineSkinReader` reads textures directly from online players.
-2. **L1 (Memory cache)**: Bounded in-memory cache (`maxMemoryEntries`, `freshTtl`, `missTtl`, `errorTtl`). Stale skins
-   stay visible while background revalidation runs and are preserved on miss or error.
-3. **L2 (Shared disk cache)**: O(1) per-UUID `.skin` file lookup on storage workers (`storageConcurrency`).
+2. **L1 (Memory cache)**: Bounded in-memory cache (`maxMemoryEntries = 1000`, `freshTtl = 15.minutes`,
+   `missTtl = 60.seconds`, `errorTtl = 15.seconds`). Stale skins stay visible while background revalidation runs and are
+   preserved on miss or error.
+3. **L2 (Shared disk cache)**: O(1) per-UUID `.skin` file lookup on storage workers (`storageConcurrency = 3`).
 4. **Phase 1 (Fast DB-only)**: `SkinsRestorerStoredSkinSource` reads stored SkinsRestorer database entries with zero
    Mojang HTTP requests.
 5. **Phase 2 (Network)**: `SkinsRestorerPlayerSkinSource` and `MinecraftMojangSkinSource` run on dedicated network
-   workers (`networkConcurrency`, default `1`) with priority given to the newest open menu page.
+   workers (`networkConcurrency = 1`) with priority given to the newest open menu page.
 
 ### Background Warm-Up
 
-Preload frequently viewed owners (for example leaderboard or catalog entries) at lower priority than open menus:
+Preload frequently viewed owners (for example leaderboard or catalog entries) from L2 disk / storage / network at lower
+priority than open menus:
 
 ```kotlin
 skinRepository.warmUp(owners)
 ```
 
-### Menu Integration (`DefaultMenuSkinBinder`)
+### Menu Integration (`DefaultMenuSkinBinderFactory`)
 
 `DefaultMenuSkinBinder` renders cached skins immediately and patches only changed `PLAYER_HEAD` slots in place as
 background lookups finish, without re-rendering the entire inventory:
 
 ```kotlin
+val menuSkinBinderFactory: MenuSkinBinder.Factory = DefaultMenuSkinBinderFactory(
+    skinRepository = skinRepository
+)
+
 class MyMenu(
-    skinRepository: SkinRepository
+    menuSkinBinderFactory: MenuSkinBinder.Factory
 ) : Menu() {
-    private val skinBinder: MenuSkinBinder = DefaultMenuSkinBinder(skinRepository)
+    private val skinBinder: MenuSkinBinder = menuSkinBinderFactory.create()
 
     override fun onInventoryOpenEvent(e: InventoryOpenEvent) {
         skinBinder.attach(this)
