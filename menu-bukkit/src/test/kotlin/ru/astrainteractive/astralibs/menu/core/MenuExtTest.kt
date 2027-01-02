@@ -10,12 +10,22 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.kyori.adventure.text.Component
+import org.bukkit.entity.Player
 import org.bukkit.event.inventory.InventoryOpenEvent
 import org.bukkit.inventory.Inventory
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+import ru.astrainteractive.astralibs.menu.fake.FakeLogger
 import ru.astrainteractive.astralibs.menu.paginator.api.DefaultPaginator
+import ru.astrainteractive.astralibs.server.player.BukkitOnlineKPlayer
+import ru.astrainteractive.astralibs.server.player.OnlineKPlayer
 import java.lang.reflect.Proxy
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("TestFunctionName")
@@ -130,6 +140,89 @@ class MenuExtTest {
 
         assertEquals(listOf("init"), observed)
         assertEquals(1, menu.renderCount)
+    }
+
+    @Test
+    fun GIVEN_non_bukkit_online_player_WHEN_open_menu_called_THEN_logs_warning_and_skips_factory(): TestResult =
+        runTest {
+            val mainDispatcher = StandardTestDispatcher(testScheduler)
+            val playerUuid = UUID.randomUUID()
+            val nonBukkitPlayer = mock(OnlineKPlayer::class.java)
+            `when`(nonBukkitPlayer.name).thenReturn("Alex")
+            `when`(nonBukkitPlayer.uuid).thenReturn(playerUuid)
+            val logger = FakeLogger()
+            var factoryCalled = false
+
+            nonBukkitPlayer.openMenu(
+                scope = this,
+                mainDispatcher = mainDispatcher,
+                logger = logger
+            ) { _ ->
+                factoryCalled = true
+                TestMenu(menuScope = this)
+            }
+            runCurrent()
+
+            assertFalse(factoryCalled)
+            assertEquals(1, logger.warnings.size)
+            val warning = logger.warnings.single()
+            assertTrue(warning.contains("#openMenu"))
+            assertTrue(warning.contains("Alex"))
+            assertTrue(warning.contains(playerUuid.toString()))
+        }
+
+    @Test
+    fun GIVEN_offline_bukkit_player_WHEN_open_menu_called_THEN_logs_debug_and_skips_factory(): TestResult = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        val playerUuid = UUID.randomUUID()
+        val bukkitPlayer = mock(Player::class.java)
+        `when`(bukkitPlayer.isOnline).thenReturn(false)
+        `when`(bukkitPlayer.name).thenReturn("Steve")
+        `when`(bukkitPlayer.uniqueId).thenReturn(playerUuid)
+        val onlinePlayer = BukkitOnlineKPlayer(bukkitPlayer)
+        val logger = FakeLogger()
+        var factoryCalled = false
+
+        onlinePlayer.openMenu(
+            scope = this,
+            mainDispatcher = mainDispatcher,
+            logger = logger
+        ) { _ ->
+            factoryCalled = true
+            TestMenu(menuScope = this)
+        }
+        runCurrent()
+
+        assertFalse(factoryCalled)
+        assertTrue(logger.warnings.isEmpty())
+        assertEquals(1, logger.debugMessages.size)
+        val debugMessage = logger.debugMessages.single()
+        assertTrue(debugMessage.contains("#openMenu"))
+        assertTrue(debugMessage.contains("Steve"))
+        assertTrue(debugMessage.contains(playerUuid.toString()))
+    }
+
+    @Test
+    fun GIVEN_online_bukkit_player_WHEN_open_menu_called_THEN_opens_menu_inventory(): TestResult = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        val bukkitPlayer = mock(Player::class.java)
+        `when`(bukkitPlayer.isOnline).thenReturn(true)
+        val onlinePlayer = BukkitOnlineKPlayer(bukkitPlayer)
+        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val menu = TestMenu(menuScope = menuScope)
+        val logger = FakeLogger()
+
+        onlinePlayer.openMenu(
+            scope = this,
+            mainDispatcher = mainDispatcher,
+            logger = logger
+        ) { _ -> menu }
+        runCurrent()
+
+        verify(bukkitPlayer).openInventory(menu.inventory)
+        assertTrue(logger.warnings.isEmpty())
+        assertTrue(logger.debugMessages.isEmpty())
+        menuScope.cancel()
     }
 
     private class TestMenu(

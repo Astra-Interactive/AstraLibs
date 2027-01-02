@@ -7,16 +7,15 @@ import org.bukkit.inventory.PlayerInventory
 /**
  * Splits [amount] into stack sizes no larger than [maxStackSize].
  *
- * @throws IllegalArgumentException if [amount] is negative or [maxStackSize] is not positive
+ * Returns an empty list when [amount] is not positive; non-positive [maxStackSize] values are coerced to `1`.
  */
 public fun splitIntoItemAmounts(amount: Int, maxStackSize: Int): List<Int> {
-    require(amount >= 0) { "Amount must be non-negative, got $amount" }
-    require(maxStackSize > 0) { "Max stack size must be positive, got $maxStackSize" }
-    if (amount == 0) return emptyList()
-    val fullStacks = amount / maxStackSize
-    val remainder = amount % maxStackSize
+    if (amount <= 0) return emptyList()
+    val effectiveMaxStackSize = maxStackSize.coerceAtLeast(1)
+    val fullStacks = amount / effectiveMaxStackSize
+    val remainder = amount % effectiveMaxStackSize
     return buildList(fullStacks + if (remainder > 0) 1 else 0) {
-        repeat(fullStacks) { add(maxStackSize) }
+        repeat(fullStacks) { add(effectiveMaxStackSize) }
         if (remainder > 0) add(remainder)
     }
 }
@@ -24,7 +23,7 @@ public fun splitIntoItemAmounts(amount: Int, maxStackSize: Int): List<Int> {
 /**
  * Clones this [ItemStack] into stacks totaling [amount], each bounded by [ItemStack.getMaxStackSize].
  *
- * @throws IllegalArgumentException if [amount] is negative
+ * Returns an empty list when [amount] is not positive.
  */
 public fun ItemStack.splitIntoStacks(amount: Int): List<ItemStack> {
     return splitIntoItemAmounts(amount = amount, maxStackSize = maxStackSize.coerceAtLeast(1))
@@ -41,12 +40,10 @@ public fun PlayerInventory.countSimilar(template: ItemStack): Int {
 
 /**
  * Atomically removes [amount] items similar to [template] if the inventory holds enough; returns `false`
- * without modifying the inventory otherwise.
- *
- * @throws IllegalArgumentException if [amount] is negative
+ * without modifying the inventory when [amount] is negative or the inventory holds fewer items than [amount].
  */
 public fun PlayerInventory.takeExact(template: ItemStack, amount: Int): Boolean {
-    require(amount >= 0) { "Amount must be non-negative, got $amount" }
+    if (amount < 0) return false
     if (amount == 0) return true
     if (countSimilar(template) < amount) return false
     template.splitIntoStacks(amount).forEach { stack -> removeItem(stack) }
@@ -57,16 +54,14 @@ public fun PlayerInventory.takeExact(template: ItemStack, amount: Int): Boolean 
  * Adds [amount] copies of [item] to this player's inventory and drops any overflow at the player's location.
  *
  * @param ownerOnly when `true`, marks dropped overflow items as owned by this player
- * @return total count of items that did not fit and were dropped
- * @throws IllegalArgumentException if [amount] is negative
+ * @return total count of items that did not fit and were dropped, or `0` when [amount] is not positive
  */
 public fun Player.giveOrDrop(
     item: ItemStack,
     amount: Int,
     ownerOnly: Boolean = true
 ): Int {
-    require(amount >= 0) { "Amount must be non-negative, got $amount" }
-    if (amount == 0) return 0
+    if (amount <= 0) return 0
     var droppedCount = 0
     item.splitIntoStacks(amount).forEach { stack ->
         val leftovers = inventory.addItem(stack).values

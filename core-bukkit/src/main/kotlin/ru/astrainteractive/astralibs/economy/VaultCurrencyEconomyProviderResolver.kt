@@ -2,6 +2,7 @@ package ru.astrainteractive.astralibs.economy
 
 import net.milkbowl.vault.economy.Economy
 import org.bukkit.plugin.java.JavaPlugin
+import ru.astrainteractive.astralibs.server.plugin.PluginStatusProvider
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
@@ -11,10 +12,15 @@ import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
  */
 public class VaultCurrencyEconomyProviderResolver(
     private val plugin: JavaPlugin,
+    private val pluginStatusProvider: PluginStatusProvider,
     private val logger: Logger = StubLogger
 ) : CurrencyEconomyProviderResolver {
     override fun findByCurrencyId(currencyId: CurrencyId): EconomyFacade? {
-        if (!plugin.server.pluginManager.isPluginEnabled(VAULT_PLUGIN_NAME)) {
+        if (currencyId.value.isBlank()) {
+            logger.warn { "#findByCurrencyId received blank currency id" }
+            return null
+        }
+        if (!pluginStatusProvider.isPluginEnabled(VAULT_PLUGIN_NAME)) {
             return null
         }
         val provider = runCatching {
@@ -34,11 +40,11 @@ public class VaultCurrencyEconomyProviderResolver(
     }
 
     override fun findDefault(): EconomyFacade? {
-        if (plugin.server.pluginManager.isPluginEnabled(VAULT_PLUGIN_NAME)) {
+        if (pluginStatusProvider.isPluginEnabled(VAULT_PLUGIN_NAME)) {
             val vaultFacade = runCatching { VaultEconomyFacade(plugin) }.getOrNull()
             if (vaultFacade != null) return vaultFacade
         }
-        if (plugin.server.pluginManager.isPluginEnabled(ESSENTIALS_PLUGIN_NAME)) {
+        if (pluginStatusProvider.isPluginEnabled(ESSENTIALS_PLUGIN_NAME)) {
             return EssentialsEconomyFacade
         }
         return null

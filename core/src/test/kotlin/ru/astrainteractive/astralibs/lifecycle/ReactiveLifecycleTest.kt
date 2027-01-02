@@ -4,6 +4,7 @@ package ru.astrainteractive.astralibs.lifecycle
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -312,4 +313,37 @@ class ReactiveLifecycleTest {
             assertEquals(3, nextId)
             assertContentEquals(listOf("enable:1", "disable:1", "enable:2", "disable:2", "enable:3"), events)
         }
+
+    @Test
+    fun GIVEN_active_state_collector_WHEN_lifecycle_transitions_THEN_emits_distinct_active_instances() = runTest {
+        val events = mutableListOf<String>()
+        val enabledFlow = MutableStateFlow(false)
+        var nextId = 0
+        val reactive = ReactiveLifecycle(
+            enabledFlow = enabledFlow,
+            scope = backgroundScope,
+            lifecycleSelector = { instance -> instance },
+            factory = { FakeInstance(++nextId, events) }
+        )
+        val observedIds = mutableListOf<Int?>()
+        backgroundScope.launch {
+            reactive.activeState.collect { instance ->
+                observedIds.add(instance?.id)
+            }
+        }
+        runCurrent()
+
+        reactive.onEnable()
+        runCurrent()
+        enabledFlow.value = true
+        runCurrent()
+        enabledFlow.value = false
+        runCurrent()
+        enabledFlow.value = true
+        runCurrent()
+        reactive.onDisable()
+        runCurrent()
+
+        assertContentEquals(listOf(null, 1, null, 2, null), observedIds)
+    }
 }

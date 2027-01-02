@@ -8,12 +8,14 @@ import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
+import ru.astrainteractive.astralibs.service.fake.FakeLogger
 import ru.astrainteractive.klibs.mikro.core.dispatchers.KotlinDispatchers
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -43,14 +45,29 @@ class DefaultCoroutineScopesTest {
     }
 
     @Test
-    fun GIVEN_non_positive_max_io_parallelism_WHEN_constructed_THEN_throws_illegal_argument() {
+    fun GIVEN_non_positive_max_io_parallelism_WHEN_constructed_THEN_logs_warning_and_falls_back() {
         val dispatchers = TrackingDispatchers()
+        val zeroLogger = FakeLogger()
+        val negativeLogger = FakeLogger()
 
-        assertFailsWith<IllegalArgumentException> {
-            DefaultCoroutineScopes(dispatchers = dispatchers, maxIoParallelism = 0)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            DefaultCoroutineScopes(dispatchers = dispatchers, maxIoParallelism = -1)
+        val zeroScopes = DefaultCoroutineScopes(
+            dispatchers = dispatchers,
+            logger = zeroLogger,
+            maxIoParallelism = 0
+        )
+        val negativeScopes = DefaultCoroutineScopes(
+            dispatchers = dispatchers,
+            logger = negativeLogger,
+            maxIoParallelism = -1
+        )
+        try {
+            assertTrue(zeroScopes.ioScope.isActive)
+            assertTrue(negativeScopes.ioScope.isActive)
+            assertEquals(1, zeroLogger.warnings.size)
+            assertEquals(1, negativeLogger.warnings.size)
+        } finally {
+            zeroScopes.onDisable()
+            negativeScopes.onDisable()
         }
     }
 
@@ -98,18 +115,25 @@ class DefaultCoroutineScopesTest {
     fun GIVEN_max_io_parallelism_two_WHEN_launching_concurrent_tasks_THEN_concurrency_is_bounded() = runTest {
         val dispatchers = TrackingDispatchers(IO = Dispatchers.IO)
         val scopes = DefaultCoroutineScopes(dispatchers = dispatchers, maxIoParallelism = 2)
-        val active = AtomicInteger(0)
-        val maxObserved = AtomicInteger(0)
+        val mutex = Mutex()
+        var active = 0
+        var maxObserved = 0
 
         try {
             val jobs = List(8) {
                 scopes.ioScope.launch {
-                    val current = active.incrementAndGet()
-                    maxObserved.accumulateAndGet(current, Math::max)
+                    mutex.withLock {
+                        active += 1
+                        if (active > maxObserved) {
+                            maxObserved = active
+                        }
+                    }
                     try {
                         Thread.sleep(30L)
                     } finally {
-                        active.decrementAndGet()
+                        mutex.withLock {
+                            active -= 1
+                        }
                     }
                 }
             }
@@ -119,8 +143,8 @@ class DefaultCoroutineScopesTest {
         }
 
         assertTrue(
-            maxObserved.get() in 1..2,
-            "Expected max concurrent tasks in 1..2, got ${maxObserved.get()}"
+            maxObserved in 1..2,
+            "Expected max concurrent tasks in 1..2, got $maxObserved"
         )
     }
 }

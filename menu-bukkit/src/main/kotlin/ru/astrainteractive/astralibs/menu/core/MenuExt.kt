@@ -14,6 +14,8 @@ import org.bukkit.inventory.InventoryHolder
 import ru.astrainteractive.astralibs.menu.paginator.api.Paginator
 import ru.astrainteractive.astralibs.server.player.BukkitOnlineKPlayer
 import ru.astrainteractive.astralibs.server.player.OnlineKPlayer
+import ru.astrainteractive.klibs.mikro.core.logging.Logger
+import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 import ru.astrainteractive.klibs.mikro.core.util.tryCast
 
 /**
@@ -54,10 +56,20 @@ public fun <T> Menu.bindState(
 public fun OnlineKPlayer.openMenu(
     scope: CoroutineScope,
     mainDispatcher: CoroutineDispatcher,
+    logger: Logger = StubLogger,
     menuFactory: (Player) -> InventoryHolder
 ): Job = scope.launch(mainDispatcher) {
-    val player = tryCast<BukkitOnlineKPlayer>()?.instance ?: return@launch
-    if (!player.isOnline) return@launch
+    val player = this@openMenu.tryCast<BukkitOnlineKPlayer>()?.instance
+    if (player == null) {
+        logger.warn {
+            "#openMenu expected BukkitOnlineKPlayer for '$name' ($uuid), got ${this@openMenu::class.qualifiedName}"
+        }
+        return@launch
+    }
+    if (!player.isOnline) {
+        logger.debug { "#openMenu skipped for offline player '$name' ($uuid)" }
+        return@launch
+    }
     val menu = menuFactory(player)
     player.openInventory(menu.inventory)
 }

@@ -1,8 +1,14 @@
 package ru.astrainteractive.astralibs.server.util
 
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.PlayerInventory
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class InventoryExtTest {
     @Test
@@ -26,19 +32,33 @@ class InventoryExtTest {
     }
 
     @Test
-    fun GIVEN_negative_amount_WHEN_splitIntoItemAmounts_called_THEN_throws_illegal_argument() {
-        assertFailsWith<IllegalArgumentException> {
-            splitIntoItemAmounts(amount = -1, maxStackSize = 64)
-        }
+    fun GIVEN_negative_amount_WHEN_splitIntoItemAmounts_called_THEN_returns_empty_list() {
+        assertEquals(emptyList(), splitIntoItemAmounts(amount = -1, maxStackSize = 64))
     }
 
     @Test
-    fun GIVEN_non_positive_max_stack_size_WHEN_splitIntoItemAmounts_called_THEN_throws_illegal_argument() {
-        assertFailsWith<IllegalArgumentException> {
-            splitIntoItemAmounts(amount = 10, maxStackSize = 0)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            splitIntoItemAmounts(amount = 10, maxStackSize = -5)
-        }
+    fun GIVEN_non_positive_max_stack_size_WHEN_splitIntoItemAmounts_called_THEN_coerces_max_stack_size_to_one() {
+        assertEquals(listOf(1, 1, 1), splitIntoItemAmounts(amount = 3, maxStackSize = 0))
+        assertEquals(listOf(1, 1, 1), splitIntoItemAmounts(amount = 3, maxStackSize = -5))
+    }
+
+    @Test
+    fun GIVEN_non_positive_amount_WHEN_takeExact_called_THEN_returns_safely_without_touching_inventory() {
+        val inventory = mock(PlayerInventory::class.java)
+        val template = mock(ItemStack::class.java)
+
+        assertFalse(inventory.takeExact(template, amount = -1))
+        assertTrue(inventory.takeExact(template, amount = 0))
+        verifyNoInteractions(inventory)
+    }
+
+    @Test
+    fun GIVEN_non_positive_amount_WHEN_giveOrDrop_called_THEN_returns_zero_without_touching_player() {
+        val player = mock(Player::class.java)
+        val item = mock(ItemStack::class.java)
+
+        assertEquals(0, player.giveOrDrop(item, amount = -1))
+        assertEquals(0, player.giveOrDrop(item, amount = 0))
+        verifyNoInteractions(player)
     }
 }
