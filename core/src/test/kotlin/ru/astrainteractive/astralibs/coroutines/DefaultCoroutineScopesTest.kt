@@ -5,6 +5,7 @@ package ru.astrainteractive.astralibs.coroutines
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -17,6 +18,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class DefaultCoroutineScopesTest {
@@ -101,14 +103,49 @@ class DefaultCoroutineScopesTest {
     }
 
     @Test
-    fun GIVEN_disabled_scopes_WHEN_main_scope_read_after_on_disable_THEN_returns_cancelled_scope() {
+    fun GIVEN_disabled_scopes_WHEN_main_scope_read_repeatedly_after_on_disable_THEN_stays_cancelled() {
         val dispatchers = TrackingDispatchers()
         val scopes = DefaultCoroutineScopes(dispatchers = dispatchers)
 
         scopes.onDisable()
-        val mainScope = scopes.mainScope
+        val firstMain = scopes.mainScope
+        val secondMain = scopes.mainScope
 
-        assertFalse(mainScope.isActive)
+        assertFalse(firstMain.isActive)
+        assertFalse(secondMain.isActive)
+        assertSame(firstMain, secondMain)
+    }
+
+    @Test
+    fun GIVEN_active_scopes_WHEN_on_disable_called_twice_THEN_is_idempotent_and_cancelled() {
+        val dispatchers = TrackingDispatchers()
+        val scopes = DefaultCoroutineScopes(dispatchers = dispatchers)
+        assertTrue(scopes.mainScope.isActive)
+
+        scopes.onDisable()
+        scopes.onDisable()
+
+        assertFalse(scopes.ioScope.isActive)
+        assertFalse(scopes.unconfinedScope.isActive)
+        assertFalse(scopes.mainScope.isActive)
+    }
+
+    @Test
+    fun GIVEN_active_scopes_WHEN_io_scope_cancelled_THEN_sibling_scopes_stay_active() {
+        val dispatchers = TrackingDispatchers()
+        val scopes = DefaultCoroutineScopes(dispatchers = dispatchers)
+        try {
+            assertTrue(scopes.mainScope.isActive)
+            assertTrue(scopes.unconfinedScope.isActive)
+
+            scopes.ioScope.cancel()
+
+            assertFalse(scopes.ioScope.isActive)
+            assertTrue(scopes.unconfinedScope.isActive)
+            assertTrue(scopes.mainScope.isActive)
+        } finally {
+            scopes.onDisable()
+        }
     }
 
     @Test

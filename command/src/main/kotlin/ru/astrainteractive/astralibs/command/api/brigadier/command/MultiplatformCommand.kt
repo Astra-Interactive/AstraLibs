@@ -26,13 +26,6 @@ public class MultiplatformCommand(
     private val commands: MultiplatformCommands,
     private val defaultOnFailure: (CommandContext<Any>, Throwable) -> Unit = { _, _ -> }
 ) {
-    public constructor(
-        commands: MultiplatformCommands
-    ) : this(
-        commands = commands,
-        defaultOnFailure = { _, _ -> }
-    )
-
     /** Returns a copy of this DSL using [onFailure] as the default failure handler for [runs] nodes. */
     public fun withFailureHandler(
         onFailure: (CommandContext<Any>, Throwable) -> Unit
