@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
+import java.util.Locale
 
 /** Serializable button appearance config (material name and optional custom model data). */
 @Serializable
@@ -20,7 +21,7 @@ public data class MenuButtonConfig(
  */
 public fun MenuButtonConfig.toItemStack(fallback: Material = Material.PAPER): ItemStack {
     val resolvedMaterial = Material.matchMaterial(material)
-        ?: Material.getMaterial(material.uppercase())
+        ?: Material.getMaterial(material.uppercase(Locale.ROOT))
         ?: fallback
     val itemStack = ItemStack(resolvedMaterial)
     if (customModelData != 0) {

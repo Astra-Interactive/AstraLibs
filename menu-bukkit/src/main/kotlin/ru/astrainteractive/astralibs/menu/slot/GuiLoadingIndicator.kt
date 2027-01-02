@@ -29,6 +29,10 @@ public class GuiLoadingIndicator(
     private val materials: List<Material> = DEFAULT_MATERIALS,
     private val frameDelay: Duration = DEFAULT_FRAME_DELAY
 ) {
+    init {
+        require(frameDelay > Duration.ZERO) { "frameDelay must be positive, got $frameDelay" }
+    }
+
     private val mutex = Mutex()
     private var animationJob: Job? = null
 

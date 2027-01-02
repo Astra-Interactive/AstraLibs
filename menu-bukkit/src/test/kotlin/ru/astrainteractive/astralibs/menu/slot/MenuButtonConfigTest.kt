@@ -13,7 +13,7 @@ class MenuButtonConfigTest {
     private val json = Json
 
     @Test
-    fun GIVEN_config_with_custom_model_data_WHEN_serialized_and_deserialized_THEN_preserves_fields_and_snake_case_key() {
+    fun GIVEN_config_with_custom_model_data_WHEN_round_tripped_THEN_preserves_fields_and_snake_case_key() {
         val config = MenuButtonConfig(material = "DIAMOND", customModelData = 42)
 
         val encoded = json.encodeToString(MenuButtonConfig.serializer(), config)

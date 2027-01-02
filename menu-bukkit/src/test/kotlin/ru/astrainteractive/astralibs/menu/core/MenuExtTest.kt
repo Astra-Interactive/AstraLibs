@@ -78,33 +78,34 @@ class MenuExtTest {
     }
 
     @Test
-    fun GIVEN_bound_state_WHEN_emitted_THEN_invokes_on_each_state_and_render_on_main_dispatcher(): TestResult = runTest {
-        val mainDispatcher = StandardTestDispatcher(testScheduler)
-        val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
-        val menu = TestMenu(menuScope = menuScope)
-        val stateFlow = MutableStateFlow(0)
-        val observed = mutableListOf<Int>()
+    fun GIVEN_bound_state_WHEN_emitted_THEN_invokes_on_each_state_and_render_on_main_dispatcher(): TestResult =
+        runTest {
+            val mainDispatcher = StandardTestDispatcher(testScheduler)
+            val menuScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+            val menu = TestMenu(menuScope = menuScope)
+            val stateFlow = MutableStateFlow(0)
+            val observed = mutableListOf<Int>()
 
-        menu.bindState(
-            stateFlow = stateFlow,
-            mainDispatcher = mainDispatcher,
-            onEachState = { value -> observed += value },
-        )
-        runCurrent()
+            menu.bindState(
+                stateFlow = stateFlow,
+                mainDispatcher = mainDispatcher,
+                onEachState = { value -> observed += value },
+            )
+            runCurrent()
 
-        assertEquals(listOf(0), observed)
-        assertEquals(1, menu.renderCount)
+            assertEquals(listOf(0), observed)
+            assertEquals(1, menu.renderCount)
 
-        stateFlow.value = 1
-        runCurrent()
-        stateFlow.value = 2
-        runCurrent()
+            stateFlow.value = 1
+            runCurrent()
+            stateFlow.value = 2
+            runCurrent()
 
-        assertEquals(listOf(0, 1, 2), observed)
-        assertEquals(3, menu.renderCount)
+            assertEquals(listOf(0, 1, 2), observed)
+            assertEquals(3, menu.renderCount)
 
-        menuScope.cancel()
-    }
+            menuScope.cancel()
+        }
 
     @Test
     fun GIVEN_bound_state_WHEN_menu_scope_cancelled_THEN_stops_observing_and_rendering(): TestResult = runTest {

@@ -245,7 +245,8 @@ player.openInventory(menu.getInventory())
 | Property / Function        | Description                                             |
 |----------------------------|---------------------------------------------------------|
 | `ctx.page`                 | Zero-based current page index                           |
-| `ctx.maxPages`             | Total number of pages                                   |
+| `ctx.maxPages`             | Zero-based index of the last page                       |
+| `ctx.pageCount`            | Total number of pages                                   |
 | `ctx.isFirstPage`          | True when on page 0                                     |
 | `ctx.isLastPage`           | True when on the last page                              |
 | `ctx.indexOfSlot(i)`       | Convert a within-page slot index to absolute list index |

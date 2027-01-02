@@ -18,7 +18,10 @@ public abstract class InventoryMenu : Menu() {
 
     public abstract val inventorySize: InventorySize
 
-    /** When `true`, every click event in this inventory is automatically cancelled. */
+    /**
+     * When `true`, click events in this inventory are cancelled before slot handlers run,
+     * allowing individual handlers to opt out by setting `e.isCancelled = false`.
+     */
     public open val cancelClicksByDefault: Boolean = false
 
     override val clickListener: ClickListener = DefaultClickListener()
@@ -30,9 +33,9 @@ public abstract class InventoryMenu : Menu() {
     override fun getInventory(): Inventory = _inventory
 
     override fun onInventoryClickEvent(e: InventoryClickEvent) {
-        super.onInventoryClickEvent(e)
         if (cancelClicksByDefault) {
             e.isCancelled = true
         }
+        super.onInventoryClickEvent(e)
     }
 }
