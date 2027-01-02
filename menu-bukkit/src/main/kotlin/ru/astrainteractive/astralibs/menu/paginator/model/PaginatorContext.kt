@@ -9,8 +9,16 @@ public data class PaginatorContext(
     val maxItemsPerPage: Int,
 )
 
+/** Zero-based index of the last page; `0` when empty or when `maxItemsPerPage <= 0`. */
 public val PaginatorContext.maxPages: Int
-    get() = maxItems / maxItemsPerPage
+    get() {
+        if (maxItemsPerPage <= 0 || maxItems <= 0) return 0
+        return (maxItems - 1) / maxItemsPerPage
+    }
+
+/** Total number of available pages (always at least `1`). */
+public val PaginatorContext.pageCount: Int
+    get() = maxPages + 1
 
 public val PaginatorContext.isFirstPage: Boolean
     get() = page == 0
