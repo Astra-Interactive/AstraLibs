@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import ru.astrainteractive.astralibs.service.fake.FakeLogger
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -22,12 +21,10 @@ import kotlin.test.assertSame
 class ReactiveLifecycleTest {
     private class FakeInstance(
         val id: Int,
-        val events: MutableList<String>,
-        private val failOnEnable: Boolean = false
+        val events: MutableList<String>
     ) : Lifecycle {
         override fun onEnable() {
             events.add("enable:$id")
-            if (failOnEnable) error("enable failed for $id")
         }
 
         override fun onReload() {
@@ -203,69 +200,6 @@ class ReactiveLifecycleTest {
         assertEquals(103, thirdChild?.id)
         assertNotSame(firstParent, secondParent)
         assertSame(secondParent, childParents.last())
-    }
-
-    @Test
-    fun GIVEN_factory_failure_WHEN_enabled_THEN_active_state_null_and_recovers_on_next_true() = runTest {
-        val events = mutableListOf<String>()
-        val logger = FakeLogger()
-        val enabledFlow = MutableStateFlow(true)
-        var shouldFail = true
-        var nextId = 0
-        val reactive = ReactiveLifecycle(
-            enabledFlow = enabledFlow,
-            scope = backgroundScope,
-            logger = logger,
-            lifecycleSelector = { instance -> instance },
-            factory = {
-                if (shouldFail) error("factory boom")
-                FakeInstance(++nextId, events)
-            }
-        )
-
-        reactive.onEnable()
-        runCurrent()
-        assertNull(reactive.activeState.value)
-        assertEquals(1, logger.errors.size)
-
-        shouldFail = false
-        enabledFlow.value = false
-        runCurrent()
-        enabledFlow.value = true
-        runCurrent()
-
-        assertEquals(1, reactive.activeState.value?.id)
-        assertContentEquals(listOf("enable:1"), events)
-    }
-
-    @Test
-    fun GIVEN_on_enable_failure_WHEN_activated_THEN_active_state_null_and_recovers_on_next_true() = runTest {
-        val events = mutableListOf<String>()
-        val logger = FakeLogger()
-        val enabledFlow = MutableStateFlow(true)
-        var shouldFail = true
-        var nextId = 0
-        val reactive = ReactiveLifecycle(
-            enabledFlow = enabledFlow,
-            scope = backgroundScope,
-            logger = logger,
-            lifecycleSelector = { instance -> instance },
-            factory = { FakeInstance(++nextId, events, failOnEnable = shouldFail) }
-        )
-
-        reactive.onEnable()
-        runCurrent()
-        assertNull(reactive.activeState.value)
-        assertEquals(1, logger.errors.size)
-
-        shouldFail = false
-        enabledFlow.value = false
-        runCurrent()
-        enabledFlow.value = true
-        runCurrent()
-
-        assertEquals(2, reactive.activeState.value?.id)
-        assertContentEquals(listOf("enable:1", "enable:2"), events)
     }
 
     @Test

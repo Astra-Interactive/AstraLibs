@@ -1,12 +1,20 @@
 package ru.astrainteractive.astralibs.lifecycle.model
 
-internal data class ActiveLifecycleEntry<out T : Any>(
-    val epoch: Long,
-    val instance: T
-)
+internal sealed interface ReactiveLifecycleState<out T : Any> {
+    val epoch: Long
 
-internal data class ReactiveLifecycleState<out T : Any>(
-    val isRunning: Boolean,
-    val epoch: Long,
-    val active: ActiveLifecycleEntry<T>?
-)
+    data class Stopped(
+        override val epoch: Long
+    ) : ReactiveLifecycleState<Nothing>
+
+    sealed interface Running<out T : Any> : ReactiveLifecycleState<T> {
+        data class Idle(
+            override val epoch: Long
+        ) : Running<Nothing>
+
+        data class Active<out T : Any>(
+            override val epoch: Long,
+            val instance: T
+        ) : Running<T>
+    }
+}
