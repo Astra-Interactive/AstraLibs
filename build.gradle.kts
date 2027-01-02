@@ -21,4 +21,5 @@ dependencies {
     dokka(projects.coreNeoforge)
     dokka(projects.menuBukkit)
     dokka(projects.skinBukkit)
+    dokka(projects.testFixtures)
 }
