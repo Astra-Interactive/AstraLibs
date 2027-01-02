@@ -1,14 +1,12 @@
 package ru.astrainteractive.astralibs.command.api.reload
 
 import com.mojang.brigadier.CommandDispatcher
-import net.kyori.adventure.text.format.NamedTextColor
 import ru.astrainteractive.astralibs.command.api.brigadier.command.MultiplatformCommand
 import ru.astrainteractive.astralibs.command.api.exception.NoPermissionException
 import ru.astrainteractive.astralibs.command.fake.FakeMultiplatformCommands
 import ru.astrainteractive.astralibs.command.fake.RecordingConsoleKCommandSender
 import ru.astrainteractive.astralibs.lifecycle.Lifecycle
 import ru.astrainteractive.astralibs.localization.component.LocalizableComponent
-import ru.astrainteractive.astralibs.localization.locale.MinecraftLocales
 import ru.astrainteractive.astralibs.localization.text.LocalizedText
 import ru.astrainteractive.astralibs.server.permission.Permission
 import kotlin.test.Test
@@ -24,7 +22,6 @@ class ReloadCommandExtTest {
     private class TestPermission(override val value: String) : Permission
 
     private data class TestReloadMessages(
-        override val prefix: LocalizableComponent? = null,
         override val started: LocalizableComponent,
         override val completed: LocalizableComponent
     ) : ReloadMessages
@@ -140,67 +137,5 @@ class ReloadCommandExtTest {
 
         assertEquals(1, capturedErrors.size)
         assertSame(failure, capturedErrors.single())
-    }
-
-    @Test
-    fun GIVEN_reload_messages_with_legacy_prefix_WHEN_reloadCommand_executed_THEN_prepends_prefix_and_inherits_color() {
-        val sender = RecordingConsoleKCommandSender(
-            locale = MinecraftLocales.EN_US,
-            permissions = setOf("plugin.reload")
-        )
-        val multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender })
-        val messages = TestReloadMessages(
-            prefix = LocalizedText.shared("&a[Plugin] "),
-            started = LocalizedText.shared("Starting..."),
-            completed = LocalizedText.shared("Done!")
-        )
-        val dispatcher = CommandDispatcher<Any>()
-        dispatcher.register(
-            multiplatformCommand.reloadCommand(
-                alias = "reload",
-                permission = TestPermission("plugin.reload"),
-                lifecycle = Lifecycle.Lambda(),
-                messagesProvider = { messages }
-            )
-        )
-
-        dispatcher.execute("reload", Any())
-
-        assertEquals(listOf("[Plugin] Starting...", "[Plugin] Done!"), sender.plainMessages)
-        assertEquals(NamedTextColor.GREEN, sender.messages[0].color())
-        assertEquals(NamedTextColor.GREEN, sender.messages[1].color())
-    }
-
-    @Test
-    fun GIVEN_withPrefix_WHEN_onReload_updates_prefix_THEN_completed_uses_new_prefix() {
-        val sender = RecordingConsoleKCommandSender(
-            locale = MinecraftLocales.EN_US,
-            permissions = setOf("plugin.reload")
-        )
-        val multiplatformCommand = MultiplatformCommand(FakeMultiplatformCommands { sender })
-        val baseMessages = TestReloadMessages(
-            started = LocalizedText.shared("Reloading..."),
-            completed = LocalizedText.shared("Reloaded.")
-        )
-        var currentPrefix: LocalizableComponent = LocalizedText.shared("&7[Old] ")
-        val dispatcher = CommandDispatcher<Any>()
-        dispatcher.register(
-            multiplatformCommand.reloadCommand(
-                alias = "reload",
-                permission = TestPermission("plugin.reload"),
-                lifecycle = Lifecycle.Lambda(
-                    onReload = {
-                        currentPrefix = LocalizedText.shared("&b[New] ")
-                    }
-                ),
-                messagesProvider = { baseMessages.withPrefix(currentPrefix) }
-            )
-        )
-
-        dispatcher.execute("reload", Any())
-
-        assertEquals(listOf("[Old] Reloading...", "[New] Reloaded."), sender.plainMessages)
-        assertEquals(NamedTextColor.GRAY, sender.messages[0].color())
-        assertEquals(NamedTextColor.AQUA, sender.messages[1].color())
     }
 }

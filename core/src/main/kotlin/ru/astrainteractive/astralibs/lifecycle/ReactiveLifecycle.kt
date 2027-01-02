@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
 import ru.astrainteractive.klibs.mikro.core.logging.Logger
 import ru.astrainteractive.klibs.mikro.core.logging.StubLogger
 
@@ -62,13 +63,21 @@ public class ReactiveLifecycle<T : Any> private constructor(
                     cancel()
                     return@collect
                 }
-                if (factory != null) {
-                    slot.activate(epoch, factory)
-                } else {
-                    slot.deactivate(epoch)
-                }
+                updateActive(epoch, factory)
             }
         }
+    }
+
+    private fun updateActive(epoch: Long, factory: (() -> T)?) {
+        slot.deactivate(epoch)
+        if (factory == null || !slot.isEpochActive(epoch)) return
+        val instance = runCatching(factory)
+            .propagateCancellationException()
+            .getOrElse { t ->
+                logger.error(t) { "#updateActive failed to create instance" }
+                return
+            }
+        slot.activate(epoch, instance)
     }
 
     override fun onReload() {
