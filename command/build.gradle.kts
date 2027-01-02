@@ -13,14 +13,23 @@ kotlin {
 }
 
 dependencies {
+    compileOnly(libs.klibs.mikro.core)
     compileOnly(libs.kotlin.coroutines.core)
     compileOnly(libs.kotlin.serialization.json)
     compileOnly(libs.minecraft.brigadier)
 
     implementation(projects.core)
 
-    testImplementation(libs.tests.kotlin.test)
+    testImplementation(libs.klibs.mikro.core)
+    testImplementation(libs.kotlin.coroutines.core)
+    testImplementation(libs.kotlin.coroutines.test)
+    testImplementation(libs.kotlin.serialization.json)
     testImplementation(libs.minecraft.brigadier)
+    testImplementation(libs.minecraft.kyori.api)
+    testImplementation(libs.minecraft.kyori.legacy)
+    testImplementation(libs.minecraft.kyori.minimessage)
+    testImplementation(libs.minecraft.kyori.plain)
+    testImplementation(libs.tests.kotlin.test)
 }
 
 dokka {

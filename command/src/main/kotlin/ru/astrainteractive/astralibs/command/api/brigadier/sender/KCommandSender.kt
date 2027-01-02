@@ -6,14 +6,13 @@ import ru.astrainteractive.astralibs.server.permission.KPermissible
 import ru.astrainteractive.astralibs.server.player.OnlineKPlayer
 
 /** Sealed abstraction for any entity that can execute a command; replies go out in its [KAudience.locale]. */
-public sealed interface KCommandSender : KAudience
-
-/** Represents the server console as a command sender. */
-public interface ConsoleKCommandSender :
-    KCommandSender,
+public sealed interface KCommandSender :
     KAudience,
     KPermissible,
     KCommandDispatcher
+
+/** Represents the server console as a command sender. */
+public interface ConsoleKCommandSender : KCommandSender
 
 /** Wraps an [OnlineKPlayer] as a command sender; it reports the player's client language. */
 public class KPlayerKCommandSender(
