@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import ru.astrainteractive.astralibs.command.api.brigadier.command.MultiplatformCommand
 import ru.astrainteractive.astralibs.lifecycle.Lifecycle
+import ru.astrainteractive.astralibs.localization.component.prepend
 import ru.astrainteractive.astralibs.server.permission.Permission
 
 /**
@@ -20,9 +21,17 @@ public fun MultiplatformCommand.reloadCommand(
     val action: LiteralArgumentBuilder<Any>.(CommandContext<Any>) -> Unit = { ctx ->
         ctx.requirePermission(permission)
         val sender = ctx.getSender()
-        sender.sendMessage(messagesProvider.invoke().started)
+        val beforeMessages = messagesProvider.invoke()
+        val startedMessage = beforeMessages.prefix
+            ?.let { prefix -> beforeMessages.started.prepend(prefix) }
+            ?: beforeMessages.started
+        sender.sendMessage(startedMessage)
         lifecycle.onReload()
-        sender.sendMessage(messagesProvider.invoke().completed)
+        val afterMessages = messagesProvider.invoke()
+        val completedMessage = afterMessages.prefix
+            ?.let { prefix -> afterMessages.completed.prepend(prefix) }
+            ?: afterMessages.completed
+        sender.sendMessage(completedMessage)
     }
     return command(alias) {
         if (onFailure == null) {

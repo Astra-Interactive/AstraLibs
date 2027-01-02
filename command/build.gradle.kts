@@ -24,6 +24,7 @@ dependencies {
     testImplementation(libs.kotlin.coroutines.core)
     testImplementation(libs.kotlin.coroutines.test)
     testImplementation(libs.kotlin.serialization.json)
+    testImplementation(libs.kotlin.serialization.kaml)
     testImplementation(libs.minecraft.brigadier)
     testImplementation(libs.minecraft.kyori.api)
     testImplementation(libs.minecraft.kyori.legacy)
