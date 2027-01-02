@@ -1,101 +1,157 @@
 package ru.astrainteractive.astralibs.skin.pipeline
 
-import java.util.UUID
 import ru.astrainteractive.astralibs.skin.api.OnlineSkinReader
+import ru.astrainteractive.astralibs.skin.api.SkinCache
 import ru.astrainteractive.astralibs.skin.api.SkinDiskStore
+import ru.astrainteractive.astralibs.skin.api.SkinErrorLogger
 import ru.astrainteractive.astralibs.skin.api.SkinSource
 import ru.astrainteractive.astralibs.skin.model.CachedSkin
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
 import ru.astrainteractive.astralibs.skin.model.SkinRepositoryConfig
-import ru.astrainteractive.astralibs.skin.storage.SkinMemoryCache
+import ru.astrainteractive.astralibs.skin.model.StorageStageResult
 import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
+import java.util.UUID
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 internal class SkinLookupPipeline(
     private val fastSource: SkinSource,
     private val networkSource: SkinSource,
     private val onlineSkinReader: OnlineSkinReader,
     private val diskStore: SkinDiskStore?,
-    private val memoryCache: SkinMemoryCache,
+    private val cache: SkinCache,
     private val config: SkinRepositoryConfig,
-    private val clockMillis: () -> Long,
-    private val errorLogger: RateLimitedErrorLogger,
-    private val onSkinChanged: () -> Unit
+    private val clock: Clock,
+    private val errorLogger: SkinErrorLogger
 ) {
     fun findOnlineSkin(uuid: UUID): PlayerSkin? {
         return runCatching { onlineSkinReader.findOnlineSkin(uuid) }
-            .onFailure { throwable -> errorLogger.log(throwable, "onlineSkinReader") }
+            .onFailure { t -> errorLogger.log(t, "onlineSkinReader") }
             .getOrNull()
     }
 
     suspend fun executeStorageStage(owner: SkinOwner): StorageStageResult {
         val uuid = owner.uuid
-        val now = clockMillis()
-        if (memoryCache.isFresh(uuid, now)) return StorageStageResult.Completed
+        val now = clock.now()
+        if (cache.isFresh(uuid, now)) return StorageStageResult.Completed(changed = false)
 
         val onlineSkin = findOnlineSkin(uuid)
         if (onlineSkin != null) {
-            storeAndPersist(uuid = uuid, skin = onlineSkin, now = now)
-            return StorageStageResult.Completed
+            val changed = storeAndPersist(
+                uuid = uuid,
+                skin = onlineSkin,
+                now = now,
+                expectedVersion = null
+            )
+            return StorageStageResult.Completed(changed = changed)
         }
 
-        if (tryResolveFromDisk(uuid)) return StorageStageResult.Completed
+        val diskEntry = diskStore?.let { store ->
+            runCatching { store.find(uuid) }
+                .propagateCancellationException()
+                .onFailure { t -> errorLogger.log(t, "diskFind") }
+                .getOrNull()
+        }
+        val seededChanged = if (diskEntry != null) {
+            val diskNow = clock.now()
+            if (diskNow - diskEntry.updatedAt < config.freshTtl) {
+                val changed = cache.putFromDiskIfFresher(
+                    uuid = uuid,
+                    cached = diskEntry,
+                    now = diskNow
+                )
+                return StorageStageResult.Completed(changed = changed)
+            }
+            cache.seedStaleFromDisk(
+                uuid = uuid,
+                cached = diskEntry,
+                now = diskNow
+            )
+        } else {
+            false
+        }
 
+        val versionBeforeFast = cache.readEntryVersion(uuid)
         val fastResult = invokeSourceSafely(fastSource, owner)
-        if (fastResult.isFailure) {
-            val fastError = fastResult.exceptionOrNull()
-            if (fastError != null) errorLogger.log(fastError, "fastSource")
-            return StorageStageResult.NeedsNetwork(priorError = fastError)
+        val fastError = fastResult.exceptionOrNull()
+        if (fastError != null) {
+            errorLogger.log(fastError, "fastSource")
+            return StorageStageResult.NeedsNetwork(priorError = fastError, changed = seededChanged)
         }
 
-        val fastSkin = fastResult.getOrNull() ?: return StorageStageResult.NeedsNetwork(priorError = null)
-        storeAndPersist(uuid = uuid, skin = fastSkin, now = clockMillis())
-        return StorageStageResult.Completed
+        val fastSkin = fastResult.getOrNull()
+            ?: return StorageStageResult.NeedsNetwork(priorError = null, changed = seededChanged)
+        val storedChanged = storeAndPersist(
+            uuid = uuid,
+            skin = fastSkin,
+            now = clock.now(),
+            expectedVersion = versionBeforeFast
+        )
+        return StorageStageResult.Completed(changed = seededChanged || storedChanged)
     }
 
-    suspend fun executeNetworkStage(owner: SkinOwner, priorError: Throwable?) {
+    suspend fun executeNetworkStage(owner: SkinOwner, priorError: Throwable?): Boolean {
         val uuid = owner.uuid
-        val now = clockMillis()
-        if (memoryCache.isFresh(uuid, now)) return
+        val now = clock.now()
+        if (cache.isFresh(uuid, now)) return false
 
         val onlineSkin = findOnlineSkin(uuid)
         if (onlineSkin != null) {
-            storeAndPersist(uuid = uuid, skin = onlineSkin, now = now)
-            return
+            return storeAndPersist(
+                uuid = uuid,
+                skin = onlineSkin,
+                now = now,
+                expectedVersion = null
+            )
         }
 
+        val versionBeforeNetwork = cache.readEntryVersion(uuid)
         val result = invokeSourceSafely(networkSource, owner)
-        val completedAt = clockMillis()
+        val completedAt = clock.now()
         if (result.isFailure) {
-            val throwable = result.exceptionOrNull()
-            if (throwable != null) errorLogger.log(throwable, "networkSource")
-            memoryCache.recordNegative(uuid = uuid, now = completedAt, ttl = config.errorTtl)
-            return
+            val t = result.exceptionOrNull()
+            if (t != null) errorLogger.log(t, "networkSource")
+            cache.recordNegative(
+                uuid = uuid,
+                now = completedAt,
+                ttl = config.errorTtl
+            )
+            return false
         }
 
         val skin = result.getOrNull()
         if (skin == null) {
             val ttl = if (priorError != null) config.errorTtl else config.missTtl
-            memoryCache.recordNegative(uuid = uuid, now = completedAt, ttl = ttl)
-            return
+            cache.recordNegative(
+                uuid = uuid,
+                now = completedAt,
+                ttl = ttl
+            )
+            return false
         }
 
-        storeAndPersist(uuid = uuid, skin = skin, now = completedAt)
+        return storeAndPersist(
+            uuid = uuid,
+            skin = skin,
+            now = completedAt,
+            expectedVersion = versionBeforeNetwork
+        )
     }
 
     suspend fun persistToDisk(
         uuid: UUID,
         skin: PlayerSkin,
-        updatedAtMillis: Long,
-        expectedPersistTimestamp: Long
+        updatedAt: Instant,
+        expectedPersistedAt: Instant?
     ) {
         val store = diskStore ?: return
-        val entry = CachedSkin(skin = skin, updatedAtEpochMillis = updatedAtMillis)
+        val entry = CachedSkin(skin = skin, updatedAt = updatedAt)
         runCatching { store.save(uuid, entry) }
             .propagateCancellationException()
-            .onFailure { throwable ->
-                memoryCache.rollbackPersistedTimestamp(uuid, expectedPersistTimestamp)
-                errorLogger.log(throwable, "diskSave")
+            .onFailure { t ->
+                cache.rollbackPersistedTimestamp(uuid, expectedPersistedAt)
+                errorLogger.log(t, "diskSave")
             }
     }
 
@@ -103,48 +159,31 @@ internal class SkinLookupPipeline(
         val store = diskStore ?: return
         runCatching { store.prune(config.maxDiskEntries) }
             .propagateCancellationException()
-            .onFailure { throwable -> errorLogger.log(throwable, "prune") }
+            .onFailure { t -> errorLogger.log(t, "prune") }
     }
 
-    private suspend fun tryResolveFromDisk(uuid: UUID): Boolean {
-        val store = diskStore ?: return false
-        val cached = runCatching { store.find(uuid) }
-            .propagateCancellationException()
-            .onFailure { throwable -> errorLogger.log(throwable, "diskFind") }
-            .getOrNull()
-            ?: return false
-
-        val diskNow = clockMillis()
-        val isDiskFresh = diskNow - cached.updatedAtEpochMillis < config.freshTtl.inWholeMilliseconds
-        if (isDiskFresh) {
-            if (memoryCache.putFromDiskIfFresher(uuid = uuid, cached = cached, now = diskNow)) {
-                onSkinChanged()
-            }
-            return true
-        }
-        if (memoryCache.seedStaleFromDisk(uuid = uuid, cached = cached, now = diskNow)) {
-            onSkinChanged()
-        }
-        return false
-    }
-
-    private suspend fun storeAndPersist(uuid: UUID, skin: PlayerSkin, now: Long) {
-        val putResult = memoryCache.putFresh(
+    private suspend fun storeAndPersist(
+        uuid: UUID,
+        skin: PlayerSkin,
+        now: Instant,
+        expectedVersion: Long?
+    ): Boolean {
+        val putResult = cache.putFresh(
             uuid = uuid,
             skin = skin,
             now = now,
-            diskWriteThrottle = config.diskWriteThrottle
+            diskWriteThrottle = config.diskWriteThrottle,
+            expectedVersion = expectedVersion
         )
-        if (putResult.changed) {
-            onSkinChanged()
+        if (putResult.shouldPersist) {
+            persistToDisk(
+                uuid = uuid,
+                skin = skin,
+                updatedAt = now,
+                expectedPersistedAt = putResult.persistedAt
+            )
         }
-        if (!putResult.shouldPersist) return
-        persistToDisk(
-            uuid = uuid,
-            skin = skin,
-            updatedAtMillis = now,
-            expectedPersistTimestamp = putResult.persistedTimestamp
-        )
+        return putResult.changed
     }
 
     private suspend fun invokeSourceSafely(source: SkinSource, owner: SkinOwner): Result<PlayerSkin?> {
@@ -152,7 +191,7 @@ internal class SkinLookupPipeline(
             .propagateCancellationException()
             .fold(
                 onSuccess = { innerResult -> innerResult },
-                onFailure = { throwable -> Result.failure(throwable) }
+                onFailure = Result.Companion::failure
             )
     }
 }

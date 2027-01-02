@@ -1,7 +1,7 @@
 package ru.astrainteractive.astralibs.skin.api
 
-import java.util.UUID
 import ru.astrainteractive.astralibs.skin.model.CachedSkin
+import java.util.UUID
 
 public interface SkinDiskStore {
     public suspend fun find(uuid: UUID): CachedSkin?

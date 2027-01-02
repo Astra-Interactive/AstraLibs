@@ -1,7 +1,8 @@
 package ru.astrainteractive.astralibs.skin.menu
 
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import ru.astrainteractive.astralibs.menu.core.Menu
@@ -10,37 +11,28 @@ import ru.astrainteractive.astralibs.skin.api.SkinRepository
 import ru.astrainteractive.astralibs.skin.api.SkinSlotPatcher
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 public class DefaultMenuSkinBinder(
     private val skinRepository: SkinRepository,
-    private val slotPatcher: SkinSlotPatcher = BukkitSkinSlotPatcher()
+    private val slotPatcher: SkinSlotPatcher
 ) : MenuSkinBinder {
-    private data class PendingPatch(
-        val slotIndex: Int,
-        val owner: SkinOwner,
-        val skin: PlayerSkin
-    )
-
-    private data class UpdateSlotsResult(
-        val ownersToRequest: List<SkinOwner>,
-        val revisionChangedDuringRender: Boolean
-    )
-
-    private val stateLock = Any()
     private val isAttached = AtomicBoolean(false)
-    private val boundSlots = LinkedHashMap<Int, SkinOwner>()
-    private val appliedSkins = HashMap<Int, PlayerSkin?>()
-    private val renderedSkins = HashMap<UUID, PlayerSkin?>()
-    private var renderStartRevision: Long? = null
+    private val state = MutableStateFlow(BinderState.Empty)
 
     override fun findCached(uuid: UUID): PlayerSkin? {
         val revisionBeforeLookup = skinRepository.revision.value
         val skin = skinRepository.findCached(uuid)
-        synchronized(stateLock) {
-            if (renderStartRevision == null) {
-                renderStartRevision = revisionBeforeLookup
+        state.update { current ->
+            val nextRenderedSkins = buildMap {
+                putAll(current.renderedSkins)
+                put(uuid, skin)
             }
-            renderedSkins[uuid] = skin
+            current.copy(
+                renderedSkins = nextRenderedSkins,
+                renderStartRevision = current.renderStartRevision ?: revisionBeforeLookup
+            )
         }
         return skin
     }
@@ -58,70 +50,105 @@ public class DefaultMenuSkinBinder(
     }
 
     override fun updateSlots(menu: Menu, headSlots: Map<Int, SkinOwner>) {
-        val result = synchronized(stateLock) {
-            val startRevision = renderStartRevision
-            val revisionChanged = startRevision != null && skinRepository.revision.value != startRevision
-            renderStartRevision = null
-            boundSlots.clear()
-            appliedSkins.clear()
-            headSlots.forEach { (slotIndex, owner) ->
-                boundSlots[slotIndex] = owner
-                val appliedSkin = if (renderedSkins.containsKey(owner.uuid)) {
-                    renderedSkins[owner.uuid]
-                } else {
-                    skinRepository.findCached(owner.uuid)
+        val nextBoundSlots = headSlots.toMap()
+        val renderedSnapshot = state.value.renderedSkins
+        val fallbackSkins = buildMap {
+            nextBoundSlots.values.forEach { owner ->
+                if (owner.uuid !in renderedSnapshot) {
+                    put(owner.uuid, skinRepository.findCached(owner.uuid))
                 }
-                appliedSkins[slotIndex] = appliedSkin
             }
-            renderedSkins.clear()
-            UpdateSlotsResult(
-                ownersToRequest = boundSlots.values.toList(),
-                revisionChangedDuringRender = revisionChanged
+        }
+        val previousState = state.getAndUpdate { current ->
+            val nextAppliedSkins = buildMap {
+                nextBoundSlots.forEach { (slotIndex, owner) ->
+                    val appliedSkin = if (owner.uuid in current.renderedSkins) {
+                        current.renderedSkins[owner.uuid]
+                    } else {
+                        fallbackSkins[owner.uuid]
+                    }
+                    put(slotIndex, appliedSkin)
+                }
+            }
+            BinderState(
+                boundSlots = nextBoundSlots,
+                appliedSkins = nextAppliedSkins,
+                renderedSkins = emptyMap(),
+                renderStartRevision = null
             )
         }
-        if (result.revisionChangedDuringRender) {
+        val startRevision = previousState.renderStartRevision
+        if (startRevision != null && skinRepository.revision.value != startRevision) {
             patchUpdatedSlots(menu)
         }
-        skinRepository.request(this, result.ownersToRequest)
+        skinRepository.request(this, nextBoundSlots.values.toList())
     }
 
     override fun clear() {
-        synchronized(stateLock) {
-            renderStartRevision = null
-            boundSlots.clear()
-            appliedSkins.clear()
-            renderedSkins.clear()
-        }
+        state.value = BinderState.Empty
         skinRepository.cancelRequest(this)
     }
 
     private fun patchUpdatedSlots(menu: Menu) {
-        val pendingPatches = synchronized(stateLock) {
-            if (boundSlots.isEmpty()) return
-            var patches: MutableList<PendingPatch>? = null
-            boundSlots.forEach { (slotIndex, owner) ->
+        val snapshot = state.value
+        if (snapshot.boundSlots.isEmpty()) return
+        val pendingPatches = buildList {
+            snapshot.boundSlots.forEach { (slotIndex, owner) ->
                 val cachedSkin = skinRepository.findCached(owner.uuid) ?: return@forEach
-                if (cachedSkin == appliedSkins[slotIndex]) return@forEach
-                val list = patches ?: ArrayList<PendingPatch>().also { created -> patches = created }
-                list.add(PendingPatch(slotIndex = slotIndex, owner = owner, skin = cachedSkin))
+                if (cachedSkin == snapshot.appliedSkins[slotIndex]) return@forEach
+                add(
+                    PendingPatch(
+                        slotIndex = slotIndex,
+                        owner = owner,
+                        skin = cachedSkin
+                    )
+                )
             }
-            patches
-        } ?: return
-
-        var applied: MutableList<PendingPatch>? = null
-        pendingPatches.forEach { patch ->
-            if (!slotPatcher.patch(menu, patch.slotIndex, patch.owner.uuid, patch.skin)) return@forEach
-            val list = applied ?: ArrayList<PendingPatch>(pendingPatches.size).also { created -> applied = created }
-            list.add(patch)
         }
+        if (pendingPatches.isEmpty()) return
 
-        val succeeded = applied ?: return
-        synchronized(stateLock) {
-            succeeded.forEach { patch ->
-                if (boundSlots[patch.slotIndex] == patch.owner) {
-                    appliedSkins[patch.slotIndex] = patch.skin
+        val applied = pendingPatches.filter { patch ->
+            slotPatcher.patch(
+                menu = menu,
+                slotIndex = patch.slotIndex,
+                uuid = patch.owner.uuid,
+                skin = patch.skin
+            )
+        }
+        if (applied.isEmpty()) return
+
+        state.update { current ->
+            val nextApplied = buildMap {
+                putAll(current.appliedSkins)
+                applied.forEach { patch ->
+                    if (current.boundSlots[patch.slotIndex] == patch.owner) {
+                        put(patch.slotIndex, patch.skin)
+                    }
                 }
             }
+            current.copy(appliedSkins = nextApplied)
+        }
+    }
+
+    private data class PendingPatch(
+        val slotIndex: Int,
+        val owner: SkinOwner,
+        val skin: PlayerSkin
+    )
+
+    private data class BinderState(
+        val boundSlots: Map<Int, SkinOwner>,
+        val appliedSkins: Map<Int, PlayerSkin?>,
+        val renderedSkins: Map<UUID, PlayerSkin?>,
+        val renderStartRevision: Long?
+    ) {
+        companion object {
+            val Empty: BinderState = BinderState(
+                boundSlots = emptyMap(),
+                appliedSkins = emptyMap(),
+                renderedSkins = emptyMap(),
+                renderStartRevision = null
+            )
         }
     }
 }

@@ -8,16 +8,17 @@ internal class CompositeSkinSource(
     private val sources: List<SkinSource>
 ) : SkinSource {
     override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?> {
-        var lastError: Throwable? = null
+        val errors = mutableListOf<Throwable>()
         sources.forEach { source ->
             val result = source.loadSkin(owner)
-            if (result.isFailure) {
-                lastError = result.exceptionOrNull()
+            val t = result.exceptionOrNull()
+            if (t != null) {
+                errors.add(t)
                 return@forEach
             }
             val skin = result.getOrNull() ?: return@forEach
             return Result.success(skin)
         }
-        return lastError?.let(Result.Companion::failure) ?: Result.success(null)
+        return errors.lastOrNull()?.let(Result.Companion::failure) ?: Result.success(null)
     }
 }

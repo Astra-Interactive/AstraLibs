@@ -1,6 +1,5 @@
 package ru.astrainteractive.astralibs.skin.sync
 
-import java.util.concurrent.atomic.AtomicBoolean
 import org.bukkit.Bukkit
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -11,6 +10,7 @@ import org.bukkit.plugin.Plugin
 import ru.astrainteractive.astralibs.lifecycle.Lifecycle
 import ru.astrainteractive.astralibs.skin.api.OnlineSkinReader
 import ru.astrainteractive.astralibs.skin.api.SkinUpdateConsumer
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class PlayerJoinSkinLifecycle(
     private val plugin: Plugin,
@@ -35,6 +35,6 @@ internal class PlayerJoinSkinLifecycle(
         if (!isEnabled.get()) return
         val uuid = event.player.uniqueId
         val skin = onlineSkinReader.findOnlineSkin(uuid) ?: return
-        consumer.onSkinUpdated(uuid, skin)
+        consumer.update(uuid, skin)
     }
 }

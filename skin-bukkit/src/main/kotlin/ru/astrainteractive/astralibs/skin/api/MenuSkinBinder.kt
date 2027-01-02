@@ -1,9 +1,9 @@
 package ru.astrainteractive.astralibs.skin.api
 
-import java.util.UUID
 import ru.astrainteractive.astralibs.menu.core.Menu
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
+import java.util.UUID
 
 public interface MenuSkinBinder {
     public fun findCached(uuid: UUID): PlayerSkin?
@@ -15,6 +15,6 @@ public interface MenuSkinBinder {
     public fun clear()
 
     public fun interface Factory {
-        public fun create(): MenuSkinBinder
+        public operator fun invoke(): MenuSkinBinder
     }
 }

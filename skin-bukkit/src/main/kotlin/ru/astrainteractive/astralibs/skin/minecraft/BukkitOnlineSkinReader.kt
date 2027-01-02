@@ -1,10 +1,10 @@
 package ru.astrainteractive.astralibs.skin.minecraft
 
 import com.destroystokyo.paper.profile.PlayerProfile
-import java.util.UUID
 import org.bukkit.Bukkit
 import ru.astrainteractive.astralibs.skin.api.OnlineSkinReader
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
+import java.util.UUID
 
 public class BukkitOnlineSkinReader : OnlineSkinReader {
     override fun findOnlineSkin(uuid: UUID): PlayerSkin? {

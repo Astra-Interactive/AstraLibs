@@ -1,7 +1,7 @@
-package ru.astrainteractive.astralibs.skin.storage
+package ru.astrainteractive.astralibs.skin.util
 
-import java.io.File
 import org.bukkit.plugin.Plugin
+import java.io.File
 
 public fun resolveSharedSkinCacheDirectory(plugin: Plugin): File {
     val pluginsDirectory = plugin.dataFolder.parentFile ?: File("plugins")

@@ -1,12 +1,12 @@
 package ru.astrainteractive.astralibs.skin.menu
 
-import java.util.UUID
 import org.bukkit.Material
 import org.bukkit.inventory.meta.SkullMeta
 import ru.astrainteractive.astralibs.menu.core.Menu
 import ru.astrainteractive.astralibs.skin.api.SkinSlotPatcher
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.util.applySkin
+import java.util.UUID
 
 public class BukkitSkinSlotPatcher : SkinSlotPatcher {
     override fun patch(menu: Menu, slotIndex: Int, uuid: UUID, skin: PlayerSkin): Boolean {

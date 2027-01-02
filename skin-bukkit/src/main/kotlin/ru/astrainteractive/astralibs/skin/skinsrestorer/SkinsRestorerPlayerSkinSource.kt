@@ -1,23 +1,19 @@
 package ru.astrainteractive.astralibs.skin.skinsrestorer
 
-import kotlin.jvm.optionals.getOrNull
-import net.skinsrestorer.api.SkinsRestorer
 import net.skinsrestorer.api.SkinsRestorerProvider
 import net.skinsrestorer.api.property.SkinIdentifier
 import ru.astrainteractive.astralibs.skin.api.SkinSource
 import ru.astrainteractive.astralibs.skin.model.PlayerSkin
 import ru.astrainteractive.astralibs.skin.model.SkinOwner
-import ru.astrainteractive.astralibs.skin.skinsrestorer.SkinsRestorerErrorMapper.mapError
 import ru.astrainteractive.astralibs.skin.util.isMojangAccount
 import ru.astrainteractive.klibs.mikro.core.coroutines.propagateCancellationException
+import kotlin.jvm.optionals.getOrNull
 
-internal class SkinsRestorerPlayerSkinSource(
-    private val apiProvider: () -> SkinsRestorer = { SkinsRestorerProvider.get() }
-) : SkinSource {
+internal class SkinsRestorerPlayerSkinSource : SkinSource {
     override suspend fun loadSkin(owner: SkinOwner): Result<PlayerSkin?> {
         if (owner.uuid.isMojangAccount() || owner.name.isBlank()) return Result.success(null)
         return runCatching {
-            val api = apiProvider()
+            val api = SkinsRestorerProvider.get()
             val resolvedUuid = api.cacheStorage
                 .getUUID(owner.name, true)
                 .getOrNull()
@@ -34,6 +30,6 @@ internal class SkinsRestorerPlayerSkinSource(
             }
         }
             .propagateCancellationException()
-            .mapError()
+            .let(::resolveSkinsRestorerResult)
     }
 }
